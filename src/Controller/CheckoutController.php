@@ -370,10 +370,12 @@ final class CheckoutController
                 }
                 if ($session && in_array($session->status, ['expired'], true) && $werkId) {
                     $released = Catalog::release($werkId, $id);
-                    if ($released) {
-                        // Abgebrochener Kauf zählt nicht gegen die Grenze je IP (sonst nach 3 Abbrüchen kein Kauf mehr möglich)
-                        self::refundCheckoutSlot($id, $cfg);
+                    if (!$released) {
+                        // Webhook „expired“ oder Cron war schneller: trotzdem „wieder frei“, wenn das Werk jetzt frei ist
+                        $released = (bool) Db::one('SELECT 1 FROM werke WHERE id = ? AND status = \'available\' AND aktiv = 1 AND sichtbar = 1 AND (reserviert_bis IS NULL OR reserviert_bis <= UTC_TIMESTAMP())', [$werkId]);
                     }
+                    // Abgebrochener Kauf zählt nicht gegen die Grenze je IP (sonst nach 3 Abbrüchen kein Kauf mehr möglich)
+                    self::refundCheckoutSlot($id, $cfg);
                     Db::run('UPDATE bestellungen SET status = \'abgelaufen\' WHERE stripe_session_id = ? AND status = \'offen\'', [$id]);
                 }
             } catch (\Throwable $e) {
@@ -504,6 +506,7 @@ final class CheckoutController
                     }
                     break;
                 case 'checkout.session.expired':
+                    self::refundCheckoutSlot($sid, $cfg); // nicht bezahlter Versuch zählt nicht gegen die Grenze je IP
                     if ($werkId) {
                         Catalog::release($werkId, $sid);
                         Db::run('UPDATE bestellungen SET status = \'abgelaufen\' WHERE stripe_session_id = ? AND status = \'offen\'', [$sid]);

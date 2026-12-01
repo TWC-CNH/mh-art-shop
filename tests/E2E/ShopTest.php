@@ -1440,6 +1440,15 @@ final class ShopTest extends TestCase
         $this->assertSame("open", Stack::stripeSessions()[$neu]["status"]);
         Db::run("UPDATE werke SET reserviert_bis = NULL, reserviert_session = NULL WHERE slug = ?", [$free[0]]);
 
+        // Webhook „expired“ war vor dem Abbruch da: Hinweis „wieder frei“ trotzdem
+        $early = new Client("198.51.100.172");
+        self::buy($free[0], $early);
+        $w = self::werk($free[0]);
+        Stack::webhook("checkout.session.expired", ["id" => $w["reserviert_session"], "status" => "expired", "metadata" => ["werk_id" => (string) $w["id"]]]);
+        $this->assertNull(self::werk($free[0])["reserviert_session"]);
+        $loc = (string) $early->get("/api/cancel?session_id=" . $w["reserviert_session"] . "&slug=" . $free[0])->header("location");
+        $this->assertStringEndsWith("?abgebrochen=1", $loc);
+
         // Zwei Tabs, zwei Käufe: Abbruch im ersten Tab (Platzhalter nicht ersetzt) gibt dessen Werk frei
         $tabs = new Client("198.51.100.171");
         self::buy($free[0], $tabs);
