@@ -72,7 +72,11 @@ final class RateLimit
             // Zusätzlich je Schlüssel sperren: InnoDB vergibt IDs nicht immer in Commit-Reihenfolge, ohne Sperre
             // könnten bei parallelen Anfragen einzelne mehr durchrutschen
             $lock = 'mh-rl-' . substr($k, 0, 48);
-            Db::one('SELECT GET_LOCK(?, 5) AS l', [$lock]);
+            if ((int) (Db::one('SELECT GET_LOCK(?, 5) AS l', [$lock])['l'] ?? 0) !== 1) {
+                // Sperre nicht bekommen (sehr viele gleichzeitige Anfragen auf denselben Schlüssel): ablehnen statt ungeschützt zählen
+                Log::warn("Rate-Limit: Sperre für $bucket nicht erhalten, Anfrage abgelehnt");
+                return ['ok' => false, 'retryAfter' => 5];
+            }
             try {
                 return self::hitLocked($bucket, $k, $limit, $windowSec);
             } finally {

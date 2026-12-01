@@ -21,7 +21,12 @@ final class Env
         if (!is_file($path)) {
             return;
         }
-        foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+        // Byte-Order-Mark (manche Windows-Editoren/FTP-Uploads) entfernen, sonst wird der erste Schlüssel nicht erkannt
+        $lines = file($path, FILE_IGNORE_NEW_LINES) ?: [];
+        if (isset($lines[0]) && str_starts_with($lines[0], "\xEF\xBB\xBF")) {
+            $lines[0] = substr($lines[0], 3);
+        }
+        foreach ($lines as $line) {
             if (!preg_match('/^\s*([A-Z0-9_]+)\s*=(.*)$/', $line, $m)) {
                 continue;
             }

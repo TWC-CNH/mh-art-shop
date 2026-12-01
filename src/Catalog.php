@@ -143,8 +143,10 @@ final class Catalog
         return $n === 1 ? $token : null;
     }
 
-    /** Ersetzt das vorläufige Token durch die Stripe-Sitzung und setzt das endgültige Ablaufdatum. */
-    /** Liefert false, wenn die Reservierung inzwischen aufgehoben wurde oder sich Sichtbarkeit/Preis geändert haben. */
+    /**
+     * Ersetzt das vorläufige Token durch die Stripe-Sitzung und setzt das endgültige Ablaufdatum.
+     * Liefert false, wenn die Reservierung inzwischen aufgehoben wurde oder sich Sichtbarkeit/Preis geändert haben.
+     */
     public static function attachSession(int $id, string $token, string $sessionId, int $expiresAt, int $priceCents): bool
     {
         // Zusätzlich: noch sichtbar und der Preis ist derselbe, mit dem die Stripe-Sitzung angelegt wurde
@@ -156,13 +158,13 @@ final class Catalog
         ) === 1;
     }
 
-    /** Gibt eine Reservierung frei, wenn sie zu dieser Sitzung (oder diesem Token) gehört und das Werk nicht verkauft ist. */
     /** Heutiges Datum in deutscher Zeit (Verkaufsdatum für Buchhaltung und Atelier, nicht UTC). */
     public static function today(): string
     {
         return (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Berlin')))->format('Y-m-d');
     }
 
+    /** Gibt eine Reservierung frei, wenn sie zu dieser Sitzung (oder diesem Token) gehört und das Werk nicht verkauft ist. */
     public static function release(int $id, string $sessionOrToken): bool
     {
         return Db::run(

@@ -40,4 +40,18 @@ final class ReviewFixes8Test extends TestCase
         $this->assertStringNotContainsString("um einen Abholtermin", $html);
         $this->assertStringContainsString("Versand bzw. Ihren Abholtermin", $html);
     }
+
+    /** Sechsunddreißigstes Review: .env mit Byte-Order-Mark verliert den ersten Schlüssel nicht. */
+    public function testEnvMitByteOrderMark(): void
+    {
+        $f = tempnam(sys_get_temp_dir(), "env");
+        file_put_contents($f, "\xEF\xBB\xBFMH_BOM_TEST=https://matthiashuebner.art\nMH_BOM_ZWEI=x\n");
+        try {
+            \App\Env::load($f);
+            $this->assertSame("https://matthiashuebner.art", \App\Env::get("MH_BOM_TEST"));
+        } finally {
+            unlink($f);
+            \App\Env::load("");
+        }
+    }
 }
