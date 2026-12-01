@@ -113,7 +113,10 @@ final class ShopTest extends TestCase
         $this->assertStringEndsWith('/werk/cool', (string) $fremd->header('location'));
         $this->assertSame($sid, self::werk('cool')['reserviert_session']);
         $this->assertNotSame('', (string) self::$buyer->cookie('mh_cn'));
-        $r = self::$buyer->get('/api/cancel?session_id=' . rawurlencode('{CHECKOUT_SESSION_ID}') . '&slug=cool&n=' . self::$buyer->cookie('mh_cn'));
+        self::$buyer->get('/api/cancel?session_id=' . rawurlencode('{CHECKOUT_SESSION_ID}') . '&slug=cool&n=falsch');
+        $this->assertSame($sid, self::werk('cool')['reserviert_session'], 'falscher Prüfwert beendet nichts');
+        $url = (string) Stack::stripeSessions()[$sid]['params']['cancel_url'];
+        $r = self::$buyer->get(substr($url, strpos($url, '/api/cancel')));
         $this->assertSame(303, $r->status);
         $this->assertStringEndsWith('/werk/cool?abgebrochen=1', $r->header('location'));
         $this->assertSame('expired', Stack::stripeSessions()[$sid]['status']);
@@ -1397,6 +1400,18 @@ final class ShopTest extends TestCase
         }
         $this->assertSame(503, $r->status);
         $this->assertStringContainsString("nicht noch einmal", $r->body);
+        Db::run("UPDATE werke SET reserviert_bis = NULL, reserviert_session = NULL WHERE slug = ?", [$free[1]]);
+
+        // Zwei Tabs, zwei Käufe: Abbruch im ersten Tab (Platzhalter nicht ersetzt) gibt dessen Werk frei
+        $tabs = new Client("198.51.100.171");
+        self::buy($free[0], $tabs);
+        $sidA = self::werk($free[0])["reserviert_session"];
+        self::buy($free[1], $tabs);
+        $url = (string) (Stack::stripeSessions()[$sidA]["params"]["cancel_url"] ?? "");
+        $this->assertStringContainsString("&n=", $url);
+        $r = $tabs->get(substr($url, strpos($url, "/api/cancel")));
+        $this->assertStringEndsWith("?abgebrochen=1", (string) $r->header("location"));
+        $this->assertNull(self::werk($free[0])["reserviert_session"]);
         Db::run("UPDATE werke SET reserviert_bis = NULL, reserviert_session = NULL WHERE slug = ?", [$free[1]]);
     }
 }

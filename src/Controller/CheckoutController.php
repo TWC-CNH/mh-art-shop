@@ -172,9 +172,14 @@ final class CheckoutController
 
         $session = null;
         try {
-            // Geheimer Wert im Abbruch-Link und im Cookie: nur damit darf der Abbruch die Sitzung über das Werk suchen
-            $nonce = bin2hex(random_bytes(12));
-            Http::setCookie('mh_cn', $nonce, $cfg['reserveMinutes'] * 60 + 900, '/api', 'Lax');
+            // Geheimnis dieses Browsers (Cookie, für alle Tabs dasselbe) und daraus ein Prüfwert je Werk im Abbruch-Link:
+            // nur damit darf der Abbruch die Sitzung über das Werk suchen
+            $browser = Http::cookie('mh_cn');
+            if (!preg_match('/^[0-9a-f]{32}$/', $browser)) {
+                $browser = bin2hex(random_bytes(16));
+            }
+            Http::setCookie('mh_cn', $browser, $cfg['reserveMinutes'] * 60 + 900, '/api', 'Lax');
+            $nonce = self::cancelNonce($browser, (string) $work['slug']);
             $session = $s->checkout->sessions->create(self::sessionParams($work, $cfg, time() + $seconds, $nonce));
             Db::run('INSERT INTO bestellungen (stripe_session_id, werk_id, betrag_cent) VALUES (?, ?, ?)', [$session->id, $work['id'], $work['priceCents']]);
             if (!Catalog::attachSession($work['id'], $token, $session->id, (int) $session->expires_at, (int) $work['priceCents'])) {
@@ -210,6 +215,12 @@ final class CheckoutController
             self::reply($back('fehler'), 'fehler', 500);
         }
         self::reply($session->url, '', 303, $session->id);
+    }
+
+    /** Prüfwert für den Abbruch-Link: aus dem Browser-Geheimnis und dem Werk (mehrere Tabs/Werke gleichzeitig möglich). */
+    private static function cancelNonce(string $browserSecret, string $slug): string
+    {
+        return substr(hash_hmac('sha256', 'abbruch|' . $slug, $browserSecret), 0, 32);
     }
 
     private static function sessionParams(array $work, array $cfg, int $expiresAt, string $nonce = ''): array
@@ -291,8 +302,8 @@ final class CheckoutController
         $released = false;
         $session = null;
         $s = self::stripe();
-        $nonce = Http::cookie('mh_cn');
-        if (!preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && $slug !== '' && $nonce !== '' && hash_equals($nonce, Http::query('n'))) {
+        $browser = Http::cookie('mh_cn');
+        if (!preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && $slug !== '' && $browser !== '' && hash_equals(self::cancelNonce($browser, $slug), Http::query('n'))) {
             // Kommt der Platzhalter {CHECKOUT_SESSION_ID} nicht ersetzt an: eigene Sitzung über Cookie und Werk finden.
             // Nur mit dem geheimen Wert aus dem eigenen Abbruch-Link – ein Link von einer fremden Seite (nur ?slug=)
             // kann so keinen laufenden Bezahlvorgang beenden.

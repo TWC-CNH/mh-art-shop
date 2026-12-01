@@ -43,6 +43,8 @@ final class ReviewFixes2Test extends TestCase
         $this->assertNull($w['verkauft_session'], 'Verkauf von Hand bleibt der Verkauf');
         $this->assertSame('cs_nach_handverkauf', $w['doppelverkauf_session']);
         $this->assertSame('2026-11-01', $w['verkauft_am']);
+        // SEPA: „async_payment_succeeded“ derselben Sitzung meldet den Doppelverkauf nicht ein zweites Mal
+        $this->assertFalse(Catalog::markSold($id, 'cs_nach_handverkauf')['alreadySold']);
     }
 
     public function testDritteZahlungUeberschreibtDenHinweisNicht(): void

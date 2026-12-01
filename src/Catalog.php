@@ -196,7 +196,8 @@ final class Catalog
                     [self::today(), $sessionId, $id]
                 );
             }
-            return ['alreadySold' => (bool) $already, 'expire' => $expire];
+            // Nur beim ersten Ereignis dieser Sitzung melden (SEPA: „completed“ und später „async_payment_succeeded“)
+            return ['alreadySold' => $already && $r['doppelverkauf_session'] !== $sessionId, 'expire' => $expire];
         });
     }
 
