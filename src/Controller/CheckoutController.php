@@ -227,6 +227,10 @@ final class CheckoutController
             }
             self::reply($back('fehler'), 'fehler', 500);
         }
+        if ($slot) {
+            // merken, welcher Platz der Begrenzung zu dieser Sitzung gehört (für die Rückgabe beim Abbruch)
+            RateLimit::hit('checkout-zu', $session->id . '|' . $slot, PHP_INT_MAX, $cfg['reserveMinutes'] * 60);
+        }
         self::reply($session->url, '', 303, $session->id);
     }
 
@@ -354,8 +358,12 @@ final class CheckoutController
                     $released = Catalog::release($werkId, $id);
                     if ($released) {
                         // Abgebrochener Kauf zählt nicht gegen die Grenze je IP (sonst nach 3 Abbrüchen kein Kauf mehr möglich)
-                        $ids = RateLimit::ids('checkout', RateLimit::clientIp(), $cfg['reserveMinutes'] * 60);
-                        RateLimit::undo($ids ? max($ids) : null);
+                        foreach (RateLimit::ids('checkout', RateLimit::clientIp(), $cfg['reserveMinutes'] * 60) as $rid) {
+                            if (RateLimit::attempts('checkout-zu', "$id|$rid", $cfg['reserveMinutes'] * 60) > 0) {
+                                RateLimit::undo($rid); // genau der Platz dieses Kaufs
+                                RateLimit::reset('checkout-zu', "$id|$rid");
+                            }
+                        }
                     }
                     Db::run('UPDATE bestellungen SET status = \'abgelaufen\' WHERE stripe_session_id = ? AND status = \'offen\'', [$id]);
                 }

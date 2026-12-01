@@ -1416,6 +1416,14 @@ final class ShopTest extends TestCase
         $this->assertSame((int) $w["preis_cent"] + 700, (int) self::werk($free[0])["preis_cent"]);
         $this->assertNull(self::werk($free[0])["reserviert_session"]);
 
+        // Preis in wissenschaftlicher Schreibweise wird abgelehnt, negative Position heißt ganz vorn
+        $w = self::werk($free[0]);
+        $bad = $at->post("/atelier/speichern", ["csrf" => $csrf, "id" => $w["id"], "titel" => $w["titel"], "masse" => $w["masse"], "preis" => "1e3", "status" => "available", "status_geladen" => "available", "sichtbar" => "ja", "bilder" => self::foto()]);
+        $this->assertSame(422, $bad->status);
+        $this->assertSame((int) $w["preis_cent"], (int) self::werk($free[0])["preis_cent"]);
+        $at->post("/atelier/speichern", ["csrf" => $csrf, "id" => $w["id"], "titel" => $w["titel"], "masse" => $w["masse"], "preis" => (string) ($w["preis_cent"] / 100), "position" => "-1", "status" => "available", "status_geladen" => "available", "sichtbar" => "ja", "bilder" => self::foto()]);
+        $this->assertSame(0, (int) self::werk($free[0])["position"]);
+
         // Zwei Tabs, zwei Käufe: Abbruch im ersten Tab (Platzhalter nicht ersetzt) gibt dessen Werk frei
         $tabs = new Client("198.51.100.171");
         self::buy($free[0], $tabs);

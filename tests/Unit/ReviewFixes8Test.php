@@ -68,4 +68,16 @@ final class ReviewFixes8Test extends TestCase
         $this->assertNotSame($ohne, \App\Crypto::pseudonym("W-20261201-ABCDEF", "widerruf-beleg"));
         $this->assertSame($ohne, \App\Crypto::pseudonymBeforeKey("W-20261201-ABCDEF", "widerruf-beleg"));
     }
+
+    /** Dreiundvierzigstes Review: leere Länderliste fällt auf Deutschland zurück. */
+    public function testLeereVersandlaenderWerdenDeutschland(): void
+    {
+        putenv("SHIPPING_COUNTRIES= ");
+        Config::reset();
+        $this->assertSame(["DE"], Config::get()["shippingCountries"]);
+        putenv("SHIPPING_COUNTRIES=de, at,xx1");
+        Config::reset();
+        $this->assertSame(["DE", "AT"], Config::get()["shippingCountries"]);
+        putenv("SHIPPING_COUNTRIES");
+    }
 }

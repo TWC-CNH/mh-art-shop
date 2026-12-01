@@ -79,7 +79,8 @@ final class Config
                 'mittel' => (float) $e('SHIPPING_MEDIUM_EUR', '49'),
                 'gross' => (float) $e('SHIPPING_LARGE_EUR', '89'),
             ],
-            'shippingCountries' => array_values(array_filter(array_map(fn ($s) => strtoupper(trim($s)), explode(',', $e('SHIPPING_COUNTRIES', 'DE'))))),
+            // leer oder ungültig: Deutschland (Stripe lehnt eine leere Länderliste ab, jeder Kauf würde scheitern)
+            'shippingCountries' => array_values(array_filter(array_map(fn ($s) => strtoupper(trim($s)), explode(',', $e('SHIPPING_COUNTRIES', 'DE'))), fn ($s) => (bool) preg_match('/^[A-Z]{2}$/', $s))) ?: ['DE'],
             'pickupEnabled' => self::bool($e('PICKUP_ENABLED', 'true')),
             'pickupLabel' => $e('PICKUP_LABEL', 'Persönliche Abholung im Atelier (nach Absprache)'),
             'deliveryDays' => $e('DELIVERY_DAYS', '3-7'),

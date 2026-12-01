@@ -254,7 +254,7 @@ final class AtelierController
             return null;
         }
         // Stripe Checkout erlaubt höchstens 999.999,99 € je Position
-        if (!is_numeric($t) || (float) $t <= 0 || (float) $t >= 1e6) {
+        if (!preg_match('/^\d+(\.\d{1,2})?$/', $t) || (float) $t <= 0 || (float) $t >= 1e6) {
             return -1;
         }
         return (int) round((float) $t * 100);
@@ -275,7 +275,11 @@ final class AtelierController
     /** Position aus dem Formular; leer = ans Ende (9999), 0 ist eine gültige Position ganz vorn. */
     private static function position(): int
     {
-        $p = (string) preg_replace('/\D/', '', Http::post('position', 5));
+        $raw = trim(Http::post('position', 6));
+        if (str_starts_with($raw, '-')) {
+            return 0; // negative Eingabe: ganz nach vorn statt still zur positiven Zahl
+        }
+        $p = (string) preg_replace('/\D/', '', $raw);
         return $p === '' ? 9999 : (int) $p;
     }
 
