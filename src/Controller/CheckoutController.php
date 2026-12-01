@@ -172,7 +172,10 @@ final class CheckoutController
 
         $session = null;
         try {
-            $session = $s->checkout->sessions->create(self::sessionParams($work, $cfg, time() + $seconds));
+            // Geheimer Wert im Abbruch-Link und im Cookie: nur damit darf der Abbruch die Sitzung über das Werk suchen
+            $nonce = bin2hex(random_bytes(12));
+            Http::setCookie('mh_cn', $nonce, $cfg['reserveMinutes'] * 60 + 900, '/api', 'Lax');
+            $session = $s->checkout->sessions->create(self::sessionParams($work, $cfg, time() + $seconds, $nonce));
             Db::run('INSERT INTO bestellungen (stripe_session_id, werk_id, betrag_cent) VALUES (?, ?, ?)', [$session->id, $work['id'], $work['priceCents']]);
             if (!Catalog::attachSession($work['id'], $token, $session->id, (int) $session->expires_at, (int) $work['priceCents'])) {
                 // Während die Sitzung entstand, wurde das Werk entfernt oder verkauft: Sitzung sofort schließen
@@ -209,7 +212,7 @@ final class CheckoutController
         self::reply($session->url, '', 303, $session->id);
     }
 
-    private static function sessionParams(array $work, array $cfg, int $expiresAt): array
+    private static function sessionParams(array $work, array $cfg, int $expiresAt, string $nonce = ''): array
     {
         $shipEur = Works::shippingFor($work, $cfg);
         [$dMin, $dMax] = array_pad(array_map('intval', explode('-', $cfg['deliveryDays'])), 2, 0);
@@ -249,7 +252,7 @@ final class CheckoutController
                 'price_data' => ['currency' => 'eur', 'unit_amount' => $work['priceCents'], 'tax_behavior' => 'inclusive', 'product_data' => $productData],
             ]],
             'success_url' => $cfg['siteUrl'] . '/danke?session_id={CHECKOUT_SESSION_ID}',
-            'cancel_url' => $cfg['siteUrl'] . '/api/cancel?session_id={CHECKOUT_SESSION_ID}&slug=' . rawurlencode($work['slug']),
+            'cancel_url' => $cfg['siteUrl'] . '/api/cancel?session_id={CHECKOUT_SESSION_ID}&slug=' . rawurlencode($work['slug']) . '&n=' . $nonce,
             'expires_at' => $expiresAt,
             'locale' => 'de',
             'billing_address_collection' => 'required',
@@ -288,8 +291,11 @@ final class CheckoutController
         $released = false;
         $session = null;
         $s = self::stripe();
-        if (!preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && $slug !== '') {
-            // Kommt der Platzhalter {CHECKOUT_SESSION_ID} nicht ersetzt an: eigene Sitzung über Cookie und Werk finden
+        $nonce = Http::cookie('mh_cn');
+        if (!preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && $slug !== '' && $nonce !== '' && hash_equals($nonce, Http::query('n'))) {
+            // Kommt der Platzhalter {CHECKOUT_SESSION_ID} nicht ersetzt an: eigene Sitzung über Cookie und Werk finden.
+            // Nur mit dem geheimen Wert aus dem eigenen Abbruch-Link – ein Link von einer fremden Seite (nur ?slug=)
+            // kann so keinen laufenden Bezahlvorgang beenden.
             $res = (string) (Db::one('SELECT reserviert_session FROM werke WHERE slug = ?', [$slug])['reserviert_session'] ?? '');
             $id = $res !== '' && self::isMine($res) ? $res : $id;
         }

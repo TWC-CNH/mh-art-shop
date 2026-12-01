@@ -210,7 +210,10 @@ HTML,
     private static function showReceipt(string $ref, string $token): never
     {
         $old = Crypto::pseudonymOld($ref, 'widerruf-beleg');
-        $valid = hash_equals(self::receiptToken($ref), $token) || ($old !== null && hash_equals(substr($old, 0, 32), $token));
+        $before = Crypto::pseudonymBeforeKey($ref, 'widerruf-beleg'); // Link von vor dem ersten DATA_ENCRYPTION_KEY
+        $valid = hash_equals(self::receiptToken($ref), $token)
+            || ($old !== null && hash_equals(substr($old, 0, 32), $token))
+            || ($before !== null && hash_equals(substr($before, 0, 32), $token));
         $row = preg_match('/^W-\d{8}-[0-9A-F]{6}$/', $ref) && $valid
             ? Db::one('SELECT * FROM widerrufe WHERE ref = ? AND eingang > UTC_TIMESTAMP() - INTERVAL 1 DAY', [$ref])
             : null;

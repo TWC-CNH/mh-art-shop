@@ -108,7 +108,12 @@ final class ShopTest extends TestCase
     {
         $sid = self::werk('cool')['reserviert_session'];
         // Platzhalter kommt unersetzt an (Stripe füllt ihn im cancel_url evtl. nicht): Sitzung über Cookie und Werk finden
-        $r = self::$buyer->get('/api/cancel?session_id=' . rawurlencode('{CHECKOUT_SESSION_ID}') . '&slug=cool');
+        // Link von einer fremden Seite (nur slug, ohne geheimen Wert): beendet nichts
+        $fremd = self::$buyer->get('/api/cancel?slug=cool');
+        $this->assertStringEndsWith('/werk/cool', (string) $fremd->header('location'));
+        $this->assertSame($sid, self::werk('cool')['reserviert_session']);
+        $this->assertNotSame('', (string) self::$buyer->cookie('mh_cn'));
+        $r = self::$buyer->get('/api/cancel?session_id=' . rawurlencode('{CHECKOUT_SESSION_ID}') . '&slug=cool&n=' . self::$buyer->cookie('mh_cn'));
         $this->assertSame(303, $r->status);
         $this->assertStringEndsWith('/werk/cool?abgebrochen=1', $r->header('location'));
         $this->assertSame('expired', Stack::stripeSessions()[$sid]['status']);

@@ -54,4 +54,18 @@ final class ReviewFixes8Test extends TestCase
             \App\Env::load("");
         }
     }
+
+    /** Siebenunddreißigstes Review: Beleg-Link von vor dem ersten DATA_ENCRYPTION_KEY bleibt gültig. */
+    public function testBelegLinkVonVorDemSchluessel(): void
+    {
+        $key = getenv("DATA_ENCRYPTION_KEY");
+        putenv("DATA_ENCRYPTION_KEY=");
+        Config::reset();
+        $ohne = \App\Crypto::pseudonym("W-20261201-ABCDEF", "widerruf-beleg");
+        $this->assertNull(\App\Crypto::pseudonymBeforeKey("W-20261201-ABCDEF", "widerruf-beleg"));
+        putenv("DATA_ENCRYPTION_KEY=" . $key);
+        Config::reset();
+        $this->assertNotSame($ohne, \App\Crypto::pseudonym("W-20261201-ABCDEF", "widerruf-beleg"));
+        $this->assertSame($ohne, \App\Crypto::pseudonymBeforeKey("W-20261201-ABCDEF", "widerruf-beleg"));
+    }
 }

@@ -114,8 +114,31 @@ final class Crypto
         }
         $secret = $base !== null
             ? hash_hkdf('sha256', $base, 32, 'mh-pseudonym')
-            : ($c['stripeSecretKey'] ?: ($c['db']['pass'] !== '' ? hash('sha256', 'mh-pseudonym|' . $c['db']['pass'] . '|' . $c['db']['name']) : self::devSecret()));
+            : self::fallbackSecret();
         return hash_hmac('sha256', $purpose . '|' . mb_strtolower($value, 'UTF-8'), $secret);
+    }
+
+    /** Ersatzgeheimnis, solange kein DATA_ENCRYPTION_KEY gesetzt ist. */
+    private static function fallbackSecret(): string
+    {
+        $c = Config::get();
+        return $c['stripeSecretKey'] ?: ($c['db']['pass'] !== '' ? hash('sha256', 'mh-pseudonym|' . $c['db']['pass'] . '|' . $c['db']['name']) : self::devSecret());
+    }
+
+    /**
+     * Wie pseudonym(), aber mit dem Ersatzgeheimnis von vor dem ersten DATA_ENCRYPTION_KEY – für kurzlebige Links
+     * (z. B. Eingangsbestätigung), die vor dem Setzen des Schlüssels verschickt wurden. null, solange kein Schlüssel gesetzt ist.
+     */
+    public static function pseudonymBeforeKey(string $value, string $purpose = 'id'): ?string
+    {
+        try {
+            if (self::keys()['current'] === null) {
+                return null;
+            }
+        } catch (\Throwable) {
+            return null;
+        }
+        return hash_hmac('sha256', $purpose . '|' . mb_strtolower($value, 'UTF-8'), self::fallbackSecret());
     }
 
     /** Fester Ersatz nur in Test/Entwicklung; im Betrieb ohne jedes Geheimnis wird laut protokolliert. */

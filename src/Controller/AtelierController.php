@@ -50,8 +50,8 @@ final class AtelierController
     {
         $n = max(0, (int) Http::query('n'));
         return match (Http::query('ok')) {
-            'angelegt' => 'Werk angelegt. Es erscheint sofort im Shop.',
-            'gespeichert' => 'Gespeichert. Der Shop zeigt die Änderung sofort.',
+            'angelegt' => 'Werk angelegt. Es erscheint im Shop (bei Besuchern spätestens nach einer Minute).',
+            'gespeichert' => 'Gespeichert. Der Shop zeigt die Änderung bei Besuchern spätestens nach einer Minute.',
             'inzwischen-verkauft' => 'Gespeichert. Achtung: Das Werk wurde inzwischen verkauft und bleibt „Verkauft“.',
             'entfernt' => 'Werk aus dem Shop entfernt.',
             'entfernen-bezahlvorgang' => 'Nicht entfernt: Für dieses Werk läuft gerade ein Bezahlvorgang, der sich nicht beenden ließ. Bitte in einer halben Stunde erneut versuchen.',
