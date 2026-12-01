@@ -107,7 +107,8 @@ final class ShopTest extends TestCase
     public function testAbbruchGibtDasWerkFrei(): void
     {
         $sid = self::werk('cool')['reserviert_session'];
-        $r = self::$buyer->get("/api/cancel?session_id=$sid&slug=cool");
+        // Platzhalter kommt unersetzt an (Stripe füllt ihn im cancel_url evtl. nicht): Sitzung über Cookie und Werk finden
+        $r = self::$buyer->get('/api/cancel?session_id=' . rawurlencode('{CHECKOUT_SESSION_ID}') . '&slug=cool');
         $this->assertSame(303, $r->status);
         $this->assertStringEndsWith('/werk/cool?abgebrochen=1', $r->header('location'));
         $this->assertSame('expired', Stack::stripeSessions()[$sid]['status']);
@@ -808,7 +809,7 @@ final class ShopTest extends TestCase
         $this->assertSame(gmdate('Y-m-d H:i:s', $expiresAt + 300), $wa['reserviert_bis']);
 
         // Webhook-Lauf, der hart abgebrochen ist (fertig = 0, alt): spätere Zustellung übernimmt
-        Db::run("INSERT INTO webhook_events (event_id, typ, fertig, verarbeitet) VALUES ('evt_haengt', 'checkout.session.completed', 0, UTC_TIMESTAMP() - INTERVAL 5 MINUTE)");
+        Db::run("INSERT INTO webhook_events (event_id, typ, fertig, verarbeitet) VALUES ('evt_haengt', 'checkout.session.completed', 0, UTC_TIMESTAMP() - INTERVAL 20 MINUTE)");
         $r = Stack::webhook('checkout.session.completed', ['id' => $wa['reserviert_session'], 'status' => 'complete', 'payment_status' => 'paid', 'metadata' => ['werk_id' => (string) $wa['id']]], eventId: 'evt_haengt');
         $this->assertSame(200, $r->status);
         $this->assertSame('sold', self::werk($a)['status']);

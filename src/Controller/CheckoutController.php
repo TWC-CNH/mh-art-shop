@@ -288,6 +288,11 @@ final class CheckoutController
         $released = false;
         $session = null;
         $s = self::stripe();
+        if (!preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && $slug !== '') {
+            // Kommt der Platzhalter {CHECKOUT_SESSION_ID} nicht ersetzt an: eigene Sitzung über Cookie und Werk finden
+            $res = (string) (Db::one('SELECT reserviert_session FROM werke WHERE slug = ?', [$slug])['reserviert_session'] ?? '');
+            $id = $res !== '' && self::isMine($res) ? $res : $id;
+        }
         // Nur wer den Bezahlvorgang gestartet hat (Cookie mit derselben Sitzung), kann ihn abbrechen.
         // Ein bekannt gewordener Abbruch-Link allein reicht nicht; die Reservierung läuft dann regulär ab.
         if ($s && preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && self::isMine($id)) {
@@ -358,8 +363,10 @@ final class CheckoutController
                 // Eintrag ist inzwischen weg (die andere Zustellung ist gescheitert): selbst übernehmen
                 $taken = Db::run('INSERT IGNORE INTO webhook_events (event_id, typ, fertig) VALUES (?, ?, 0)', [$event->id, $event->type]);
             } else {
-                // in Arbeit: nur übernehmen, wenn der andere Lauf seit über 2 Minuten hängt
-                $taken = Db::run('UPDATE webhook_events SET verarbeitet = UTC_TIMESTAMP() WHERE event_id = ? AND fertig = 0 AND verarbeitet <= UTC_TIMESTAMP() - INTERVAL 2 MINUTE', [$event->id]);
+                // in Arbeit: nur übernehmen, wenn der andere Lauf seit über 15 Minuten hängt – deutlich länger als der
+                // schlimmste Fall eines Laufs (mehrere Stripe-Aufrufe mit je bis zu 3 Versuchen à 80 s), damit nie zwei
+                // Läufe dasselbe Ereignis gleichzeitig bearbeiten
+                $taken = Db::run('UPDATE webhook_events SET verarbeitet = UTC_TIMESTAMP() WHERE event_id = ? AND fertig = 0 AND verarbeitet <= UTC_TIMESTAMP() - INTERVAL 15 MINUTE', [$event->id]);
             }
             if ($taken === 0) {
                 Http::jsonOut(['received' => false, 'busy' => true], 409); // Stripe stellt später erneut zu

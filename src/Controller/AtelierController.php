@@ -56,7 +56,7 @@ final class AtelierController
             'entfernt' => 'Werk aus dem Shop entfernt.',
             'entfernen-bezahlvorgang' => 'Nicht entfernt: Für dieses Werk läuft gerade ein Bezahlvorgang, der sich nicht beenden ließ. Bitte in einer halben Stunde erneut versuchen.',
             'verkauft-zahlung-laeuft' => 'Gespeichert als „Verkauft“. Achtung: Ein laufender Bezahlvorgang ließ sich nicht beenden. Zahlt der Käufer noch, erscheint hier ein Hinweis zur Erstattung.',
-            'bezahlvorgang-laeuft' => 'Teilweise gespeichert: Ein laufender Bezahlvorgang ließ sich gerade nicht beenden. Preis, Versand und Sichtbarkeit bleiben deshalb unverändert, das Werk bleibt bis zum Ablauf reserviert. Bitte später erneut speichern.',
+            'bezahlvorgang-laeuft' => 'Teilweise gespeichert: Ein laufender Bezahlvorgang ließ sich gerade nicht beenden. Preis, Versand, Maße und Sichtbarkeit bleiben deshalb unverändert, das Werk bleibt bis zum Ablauf reserviert. Bitte später erneut speichern.',
             'bezahlvorgang-beendet' => 'Gespeichert. Ein laufender Bezahlvorgang für dieses Werk wurde beendet, weil sich Preis, Versand oder Sichtbarkeit geändert haben.',
             'nicht-mehr-da' => 'Das Werk wurde inzwischen aus dem Shop entfernt. Die Änderungen wurden nicht gespeichert.',
             'notfall' => "Mit Notfall-Code angemeldet. Noch $n Notfall-Code(s) übrig. Bitte die Authenticator-App neu einrichten lassen (bin/atelier-user.php 2fa).",
@@ -489,7 +489,8 @@ final class AtelierController
                     $r['msg'] = $releaseAfterExpire ? 'bezahlvorgang-laeuft' : 'verkauft-zahlung-laeuft';
                 }
                 if ($restoreTerms !== null && isset($r['id'])) {
-                    Db::run('UPDATE werke SET sichtbar = ?, preis_cent = ?, versand_cent = ?, format = ?, masse = ? WHERE id = ?', [...array_values($restoreTerms), $r['id']]);
+                    // nur zurücksetzen, wenn seitdem niemand anders gespeichert hat
+                    Db::run('UPDATE werke SET sichtbar = ?, preis_cent = ?, versand_cent = ?, format = ?, masse = ? WHERE id = ? AND sichtbar = ? AND preis_cent <=> ? AND versand_cent <=> ? AND masse <=> ?', [...array_values($restoreTerms), $r['id'], $data['sichtbar'], $data['preis_cent'], $data['versand_cent'], $data['masse']]);
                 }
             }
         }
