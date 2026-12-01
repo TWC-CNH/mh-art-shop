@@ -65,7 +65,9 @@ final class Http
         }
         $h = parse_url($src, PHP_URL_HOST);
         $p = parse_url($src, PHP_URL_PORT);
-        return $h !== null && ($p ? "$h:$p" : $h) === $host;
+        // Auch das Schema muss passen: http://… gilt nicht als eigene Herkunft der https-Seite
+        $scheme = strtolower((string) parse_url($src, PHP_URL_SCHEME));
+        return $h !== null && $scheme === (self::isHttps() ? 'https' : 'http') && ($p ? "$h:$p" : $h) === $host;
     }
 
     public static function isHttps(): bool

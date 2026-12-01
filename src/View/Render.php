@@ -929,7 +929,10 @@ final class Render
         $name = is_string($fullName) ? explode(' ', $fullName)[0] : null;
         $email = $session['customer_details']['email'] ?? null;
         $total = $session['amount_total'] ?? null;
-        $isPickup = ($session['shipping_cost']['amount_total'] ?? null) === 0 && $cfg['pickupEnabled'];
+        // 0 € Versand heißt Abholung – außer der Versand des Werks kostet selbst 0 €: dann ist es nicht zu unterscheiden
+        $zeroShipping = ($session['shipping_cost']['amount_total'] ?? null) === 0 && $cfg['pickupEnabled'];
+        $freeDelivery = $work && Works::shippingFor($work, $cfg) <= 0;
+        $isPickup = $zeroShipping && !$freeDelivery;
         $conversion = '';
         if (self::t($cfg['googleAdsConversion']) && $session && $own) {
             $data = ['send_to' => $cfg['googleAdsConversion'], 'value' => self::jsonNum((self::t($total) ? $total : 0) / 100), 'currency' => 'EUR'];
@@ -949,7 +952,7 @@ final class Render
     <h1>Danke' . (self::t($name) ? ', ' . e($name) : '') . '. ' . ($work ? '„' . e($work['title']) . '“ gehört jetzt Ihnen.' : 'Ihr Kauf ist bestätigt.') . '</h1>
     <p class="lead">' . (in_array($session['payment_status'] ?? null, ['paid', 'no_payment_required'], true) ? 'Die Zahlung ist bestätigt.' : 'Ihre Zahlung wird noch verarbeitet. Sobald sie bestätigt ist, bekommen Sie eine E-Mail.') . (self::t($email) ? ' Eine Bestätigung geht an <strong>' . e($email) . '</strong>.' : '') . '</p>
     <ul class="assurances">
-      <li>' . ($isPickup ? 'Ich melde mich in den nächsten Tagen, um einen Abholtermin im Atelier mit Ihnen abzustimmen.' : 'Ich verpacke das Werk persönlich und versende es versichert innerhalb von ' . e($cfg['deliveryDays']) . ' Werktagen. Die Sendungsnummer bekommen Sie per E-Mail.') . '</li>
+      <li>' . ($zeroShipping && $freeDelivery ? 'Ich melde mich in den nächsten Tagen, um den Versand bzw. Ihren Abholtermin im Atelier mit Ihnen abzustimmen.' : ($isPickup ? 'Ich melde mich in den nächsten Tagen, um einen Abholtermin im Atelier mit Ihnen abzustimmen.' : 'Ich verpacke das Werk persönlich und versende es versichert innerhalb von ' . e($cfg['deliveryDays']) . ' Werktagen. Die Sendungsnummer bekommen Sie per E-Mail.')) . '</li>
       <li>Das signierte Echtheitszertifikat liegt dem Werk bei.</li>
       <li>Fragen? <a href="mailto:' . e($cfg['contactEmail']) . '">' . e($cfg['contactEmail']) . '</a></li>
     </ul>

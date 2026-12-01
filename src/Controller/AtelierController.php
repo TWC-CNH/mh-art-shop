@@ -452,7 +452,7 @@ final class AtelierController
                         $expire = $runningSession;
                         $releaseAfterExpire = true;
                         // Scheitert das Schließen, gelten die alten Bedingungen weiter (sonst würde ausgeblendet/zum alten Preis verkauft)
-                        $restoreTerms = ['sichtbar' => $prev['sichtbar'], 'preis_cent' => $prev['preis_cent'], 'versand_cent' => $prev['versand_cent'], 'format' => $prev['format']];
+                        $restoreTerms = ['sichtbar' => $prev['sichtbar'], 'preis_cent' => $prev['preis_cent'], 'versand_cent' => $prev['versand_cent'], 'format' => $prev['format'], 'masse' => $prev['masse']];
                     } else {
                         // entstehende Sitzung (pending_…): Reservierung aufheben, der Checkout schließt seine Sitzung selbst
                         Db::run('UPDATE werke SET reserviert_bis = NULL, reserviert_session = NULL WHERE id = ? AND reserviert_session = ?', [$id, $runningSession]);
@@ -485,7 +485,7 @@ final class AtelierController
                     $r['msg'] = $releaseAfterExpire ? 'bezahlvorgang-laeuft' : 'verkauft-zahlung-laeuft';
                 }
                 if ($restoreTerms !== null && isset($r['id'])) {
-                    Db::run('UPDATE werke SET sichtbar = ?, preis_cent = ?, versand_cent = ?, format = ? WHERE id = ?', [...array_values($restoreTerms), $r['id']]);
+                    Db::run('UPDATE werke SET sichtbar = ?, preis_cent = ?, versand_cent = ?, format = ?, masse = ? WHERE id = ?', [...array_values($restoreTerms), $r['id']]);
                 }
             }
         }

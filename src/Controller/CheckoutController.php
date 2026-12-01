@@ -365,7 +365,10 @@ final class CheckoutController
             $slug = (string) ($obj->metadata['slug'] ?? '');
             try {
                 $werkId = $slug !== '' ? (int) (Db::one('SELECT id FROM werke WHERE slug = ?', [$slug])['id'] ?? 0) : 0;
-                if (!$werkId) {
+                if (!$werkId && $slug === '') {
+                    // Sitzung ohne Shop-Angaben (z. B. Payment Link auf demselben Stripe-Konto): kein Fehler
+                    Log::info("Webhook {$event->type}: Sitzung " . ($obj->id ?? '?') . ' gehört nicht zum Shop, ignoriert');
+                } elseif (!$werkId) {
                     Log::error("Webhook {$event->type} ohne zuordenbares Werk (Sitzung " . ($obj->id ?? '?') . '). Bitte im Stripe-Dashboard prüfen.');
                 } elseif (!empty($obj->id)) {
                     // Bestellzeile nachtragen, damit Betrag und Zahlungsdatum auch für solche Käufe in der Datenbank stehen

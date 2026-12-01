@@ -1009,12 +1009,13 @@ final class ShopTest extends TestCase
         $w = self::werk($b);
         $stripeCfg(['fail_expire' => true]);
         try {
-            $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => $w['masse'], 'preis' => (string) ($w['preis_cent'] / 100 + 5), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
+            $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => '150 x 120 cm', 'preis' => (string) ($w['preis_cent'] / 100 + 5), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
         } finally {
             $stripeCfg(['fail_expire' => false]);
         }
         $this->assertStringEndsWith('?ok=bezahlvorgang-laeuft', (string) $r->header('location'));
         $this->assertSame((int) $w['preis_cent'], (int) self::werk($b)['preis_cent'], 'alter Preis gilt weiter, solange die Sitzung offen ist');
+        $this->assertSame($w['masse'], self::werk($b)['masse'], 'Maße passen weiter zur alten Formatklasse');
         $this->assertSame($w['reserviert_session'], self::werk($b)['reserviert_session']);
 
         // Foto, das nicht (mehr) existiert, wird beim Speichern gemeldet statt kaputt verlinkt
