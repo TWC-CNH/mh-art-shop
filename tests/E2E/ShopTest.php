@@ -174,6 +174,16 @@ final class ShopTest extends TestCase
         $this->assertStringContainsString('Erika', $thanks->body);
         $this->assertStringContainsString('erika@example.test', $thanks->body);
         $this->assertSame('no-store', $thanks->header('cache-control'));
+        // Abbruch-Link nach bezahltem Kauf (z. B. „Zurück“): Danke-Seite bleibt vollständig
+        $payer->get("/api/cancel?session_id=$sid&slug=cool");
+        $this->assertStringContainsString('Erika', $payer->get("/danke?session_id=$sid")->body);
+        // Sitemap bleibt gültiges XML, auch bei Sonderzeichen im slug (Import aus catalog.json)
+        Db::run("UPDATE werke SET slug = 'a&b<c' WHERE slug = 'blick'");
+        try {
+            $this->assertNotFalse(simplexml_load_string((new Client())->get('/sitemap.xml')->body));
+        } finally {
+            Db::run("UPDATE werke SET slug = 'blick' WHERE slug = 'a&b<c'");
+        }
         // geteilter Link ohne das Cookie des Käufers: keine Daten, keine Stripe-Abfrage, Weiterleitung zur Startseite
         // Anderer Browser (z. B. Rückkehr aus der Bank-App) bzw. geteilter Link: Bestätigung ja, persönliche Daten nein
         $shared = (new Client('198.51.100.97'))->get("/danke?session_id=$sid");

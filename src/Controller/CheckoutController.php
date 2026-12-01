@@ -317,9 +317,10 @@ final class CheckoutController
                 Log::warn('Abbruch konnte nicht verarbeitet werden: ' . $e->getMessage());
             }
         }
-        // Den Vorgang nur vergessen, wenn er sicher vorbei ist. Sonst (Schließen gescheitert, noch offen, Status unbekannt)
-        // bleibt er im Cookie: Weiterzahlen und ein zweiter Abbruch bleiben möglich.
-        if ($released || !$s || in_array($session?->status, ['expired', 'complete'], true)) {
+        // Den Vorgang nur vergessen, wenn er sicher abgelaufen ist. Sonst (Schließen gescheitert, noch offen, Status unbekannt)
+        // bleibt er im Cookie: Weiterzahlen und ein zweiter Abbruch bleiben möglich. Ein bezahlter Vorgang bleibt
+        // ebenfalls, damit die Danke-Seite im eigenen Browser vollständig bleibt.
+        if ($released || !$s || ($session?->status === 'expired')) {
             self::rememberSessions(array_filter(self::mySessions(), fn ($x) => $x !== $id));
         }
         // Den Hinweis „Reservierung aufgehoben, wieder frei“ nur zeigen, wenn das auch stimmt

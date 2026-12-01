@@ -121,7 +121,7 @@ final class ShopController
             foreach (array_values(array_filter([$w['image'], $w['uvImage']])) as $i => $img) {
                 $imgs .= '<image:image><image:loc>' . self::x(self::abs($img)) . '</image:loc><image:title>' . self::x($w['title'] . ($i ? ' (unter Schwarzlicht)' : '') . ' – ' . $cfg['artistName']) . '</image:title></image:image>';
             }
-            $entries[] = "  <url><loc>{$cfg['siteUrl']}/werk/{$w['slug']}</loc>$imgs</url>";
+            $entries[] = '  <url><loc>' . self::x($cfg['siteUrl'] . '/werk/' . rawurlencode((string) $w['slug'])) . "</loc>$imgs</url>";
         }
         foreach (Legal::KEYS as $k) {
             $entries[] = "  <url><loc>{$cfg['siteUrl']}/$k</loc></url>";
