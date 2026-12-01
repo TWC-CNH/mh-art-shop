@@ -124,7 +124,7 @@
     });
     const n = favs.size;
     $$('[data-fav-count]').forEach((c) => (c.textContent = n));
-    $$('[data-fav-link]').forEach((l) => (l.hidden = n === 0));
+    $$('[data-fav-link]').forEach((l) => { l.hidden = n === 0; l.setAttribute('aria-label', `Merkliste: ${n} ${n === 1 ? 'Werk' : 'Werke'}`); });
     $$('[data-fav-chip]').forEach((c) => { c.hidden = n === 0; c.textContent = `♥ Merkliste (${n})`; });
   };
   document.addEventListener('click', (e) => {
@@ -225,6 +225,7 @@
     const form = $('[data-inquiry-form]', dlg);
     const done = $('[data-inq-done]', dlg);
     const err = $('[data-inq-error]', dlg);
+    const errText = err ? err.textContent : '';
     const TEXT = {
       preis: (w) => ({ eyebrow: 'Preisanfrage', title: `Preis für „${w}“`, sub: 'Ich nenne Ihnen den Preis und beantworte gern Fragen zu Versand und Hängung.', msg: `Guten Tag Herr Hübner,\n\nich interessiere mich für „${w}“ und bitte um den Preis.\n\nViele Grüße` }),
       frage: (w) => ({ eyebrow: 'Frage zum Werk', title: `Frage zu „${w}“`, sub: 'Zu Maßen, Rahmen, Versand oder einem Besuch im Atelier.', msg: `Guten Tag Herr Hübner,\n\nich habe eine Frage zu „${w}“:\n\n` }),
@@ -263,13 +264,18 @@
       btn.disabled = true;
       err.hidden = true;
       try {
-        const res = await fetch('/__forms.html', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(new FormData(form)).toString() });
-        if (!res.ok) throw new Error(res.status);
+        const res = await fetch('/anfrage', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(new FormData(form)).toString(), credentials: 'same-origin' });
+        if (!res.ok) {
+          let msg = '';
+          try { const d = await res.json(); if (res.status === 422 && typeof d.error === 'string') msg = d.error; } catch { /* keine JSON-Antwort */ }
+          throw Object.assign(new Error(msg), { fromServer: true });
+        }
         form.reset();
         form.hidden = true;
         done.hidden = false;
         $('[data-inquiry-close]', done)?.focus();
-      } catch {
+      } catch (x) {
+        err.textContent = (x && x.fromServer && x.message ? x.message + ' ' : '') + errText;
         err.hidden = false;
       }
       btn.disabled = false;
@@ -313,7 +319,23 @@
     const art = $('[data-work-slug]');
     if (art) {
       const st = data.status[art.dataset.workSlug];
-      if (st && st !== art.dataset.workStatus && st !== 'available') {
+      const mine = (data.mine || []).includes(art.dataset.workSlug);
+      if (mine) {
+        // eigene Reservierung (z. B. nach „Zurück“ aus der Bezahlung): weiterzahlen statt gesperrt
+        const resume = $('[data-resume]');
+        if (resume) { resume.hidden = false; const note = $('[data-reserved-note]'); if (note) note.hidden = true; }
+      } else if (st === 'available' && art.dataset.workStatus === 'reserved') {
+        // Seite kam (zwischengespeichert) als reserviert, das Werk ist wieder frei: zum Neuladen einladen
+        const note = $('[data-reserved-note]');
+        if (note && !note.dataset.freed) {
+          note.dataset.freed = '1';
+          note.textContent = 'Das Werk ist wieder verfügbar. ';
+          const a = document.createElement('a');
+          a.href = location.pathname + '?frei=' + Date.now();
+          a.textContent = 'Seite neu laden';
+          note.append(a);
+        }
+      } else if (st && st !== art.dataset.workStatus && st !== 'available') {
         const form = $('[data-checkout]');
         if (form) {
           form.querySelector('button').disabled = true;
@@ -331,6 +353,7 @@
       const btn = $('button', form);
       if (btn.disabled) return;
       const label = btn.innerHTML;
+      if (!btn.dataset.label) btn.dataset.label = label;
       btn.disabled = true;
       btn.classList.add('is-loading');
       btn.textContent = 'Bezahlung wird vorbereitet …';
@@ -347,8 +370,10 @@
         $$('[data-notice]').forEach((n) => (n.hidden = n.dataset.notice !== flag));
         $(`[data-notice="${flag}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       } catch {
-        form.submit();
-        return;
+        // Netzwerkfehler: nicht blind erneut absenden – kam die erste Anfrage doch an, wäre das Werk schon für diesen
+        // Vorgang reserviert und ein zweiter Versuch ohne das (verlorene) Cookie würde „vergeben“ melden
+        $$('[data-notice]').forEach((n) => (n.hidden = n.dataset.notice !== 'fehler'));
+        $('[data-notice="fehler"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
       btn.disabled = false;
       btn.classList.remove('is-loading');
@@ -356,7 +381,8 @@
     });
   });
   window.addEventListener('pageshow', (e) => {
-    if (e.persisted) $$('[data-checkout] button').forEach((b) => { b.disabled = false; b.classList.remove('is-loading'); b.innerHTML = 'Original kaufen <span aria-hidden="true">→</span>'; });
+    // nur Knöpfe zurücksetzen, die der Klick gesperrt hat – nicht die, die die Statusabfrage (verkauft/reserviert) gesperrt hat
+    if (e.persisted) $$('[data-checkout] button.is-loading').forEach((b) => { b.disabled = false; b.classList.remove('is-loading'); if (b.dataset.label) b.innerHTML = b.dataset.label; });
   });
 
   // ---------- Lightbox mit Blättern (Pfeiltasten, Wischen) ----------
@@ -417,7 +443,8 @@
       s.async = true;
       s.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(tagId)}`;
       document.head.appendChild(s);
-      if (window.__mhConversion) gtag('event', 'conversion', window.__mhConversion);
+      const conv = document.getElementById('mh-conversion');
+      if (conv) { try { gtag('event', 'conversion', JSON.parse(conv.textContent)); } catch {} }
     };
     const choice = store.get('mh-consent');
     if (choice === 'grant') loadTag();
@@ -445,3 +472,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
   document.addEventListener('click', (e) => { if (!header.contains(e.target)) set(false); });
 })();
+
+// Drucken-Knopf (z. B. Widerrufsbestätigung), ohne Inline-Skript
+document.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
