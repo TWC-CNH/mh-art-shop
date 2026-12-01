@@ -35,9 +35,14 @@ final class RateLimit
         return $remote;
     }
 
+    /** Zwecke ohne Personenbezug: Schlüssel als einfacher Hash, damit ein Wechsel des DATA_ENCRYPTION_KEY laufende Käufe nicht trifft. */
+    private const PLAIN_BUCKETS = ['abbruch', 'checkout-zu'];
+
     private static function key(string $bucket, string $id): string
     {
-        return Crypto::pseudonym($id, 'rl|' . $bucket);
+        return in_array($bucket, self::PLAIN_BUCKETS, true)
+            ? hash('sha256', 'rl|' . $bucket . '|' . $id)
+            : Crypto::pseudonym($id, 'rl|' . $bucket);
     }
 
     /** Fenstergrenze mit der Uhr der Datenbank (sie schreibt auch die Zeitpunkte), nicht mit der von PHP. */
@@ -77,7 +82,7 @@ final class RateLimit
                 // Kaufen und Widerrufen müssen dann trotzdem gehen
                 // Ausnahme $strict (Atelier-Login): dort lieber kurz ablehnen als ungezählte Passwortversuche zulassen
                 Log::warn("Rate-Limit: Sperre für $bucket nicht erhalten, Anfrage " . ($strict ? 'abgelehnt' : 'ohne Zählung durchgelassen'));
-                return ['ok' => !$strict, 'retryAfter' => $strict ? 5 : 0];
+                return ['ok' => !$strict, 'retryAfter' => $strict ? 5 : 0, 'error' => true];
             }
             try {
                 return self::hitLocked($bucket, $k, $limit, $windowSec);
@@ -86,7 +91,7 @@ final class RateLimit
             }
         } catch (\Throwable $e) {
             Log::warn('Rate-Limit nicht speicherbar: ' . $e->getMessage());
-            return ['ok' => !$strict, 'retryAfter' => $strict ? 5 : 0];
+            return ['ok' => !$strict, 'retryAfter' => $strict ? 5 : 0, 'error' => true];
         }
     }
 

@@ -578,9 +578,13 @@ final class ShopTest extends TestCase
         $noOrigin = (new Client('192.0.2.95'))->request('POST', '/anfrage', ['name' => 'A', 'email' => 'a@example.test', 'nachricht' => 'x', 'datenschutz' => 'ja']);
         $this->assertSame(403, $noOrigin->status);
 
-        // Webhook ohne werk_id (z. B. ältere Sitzung) wird über den slug zugeordnet
+        // Fremde Sitzung (z. B. Payment Link) mit passendem slug in den Metadaten verkauft kein Werk
         $slug = Db::one("SELECT slug FROM werke WHERE status = 'available' AND preis_cent IS NOT NULL AND reserviert_session IS NULL AND aktiv = 1 AND sichtbar = 1 ORDER BY id LIMIT 1")['slug'];
-        Stack::webhook('checkout.session.completed', ['id' => 'cs_test_alt_ohne_werkid', 'status' => 'complete', 'payment_status' => 'paid', 'metadata' => ['product_id' => 'prod_ALT', 'slug' => $slug]]);
+        Stack::webhook('checkout.session.completed', ['id' => 'cs_test_fremd', 'status' => 'complete', 'payment_status' => 'paid', 'metadata' => ['slug' => $slug]]);
+        $this->assertSame('available', self::werk($slug)['status']);
+        // Eigene Sitzung ohne werk_id in den Metadaten wird über die Bestellzeile zugeordnet
+        Db::run('INSERT INTO bestellungen (stripe_session_id, werk_id, betrag_cent) VALUES (?, ?, ?)', ['cs_test_alt_ohne_werkid', self::werk($slug)['id'], 100]);
+        Stack::webhook('checkout.session.completed', ['id' => 'cs_test_alt_ohne_werkid', 'status' => 'complete', 'payment_status' => 'paid', 'metadata' => ['slug' => $slug]]);
         $this->assertSame('sold', self::werk($slug)['status']);
         $this->assertSame('cs_test_alt_ohne_werkid', self::werk($slug)['verkauft_session']);
 

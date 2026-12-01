@@ -673,6 +673,9 @@ final class AtelierController
             // Jeder Versuch belegt vor der Passwortprüfung einen Platz (atomar), damit auch viele
             // gleichzeitige Anfragen nicht mehr als das Limit an Versuchen bekommen. Erfolg gibt nur den eigenen Platz zurück.
             $slot = RateLimit::hit('login', $ip, $cfg['limits']['loginFailsPerIp'], $win, true);
+            if (!$slot['ok'] && !empty($slot['error'])) {
+                self::loginPage('Die Anmeldung ist gerade kurz nicht möglich. Bitte in einigen Sekunden erneut versuchen.', 503);
+            }
             if (!$slot['ok']) {
                 self::loginPage("Zu viele Fehlversuche. Bitte in {$cfg['limits']['loginWindowMin']} Minuten erneut versuchen.", 429);
             }

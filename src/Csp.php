@@ -29,7 +29,8 @@ final class Csp
             "object-src 'none'",
             "base-uri 'self'",
             // Formular „Original kaufen“ ohne JavaScript leitet zu Stripe weiter
-            "form-action 'self' https://checkout.stripe.com",
+            // Eigene Checkout-Domain bei Stripe (z. B. pay.matthiashuebner.art) über STRIPE_CHECKOUT_ORIGIN freigeben
+            "form-action 'self' https://checkout.stripe.com" . (preg_match('#^https://[a-z0-9.-]+$#', $co = strtolower(trim(Env::get('STRIPE_CHECKOUT_ORIGIN')))) ? ' ' . $co : ''),
             "frame-ancestors 'self'",
         ]);
     }

@@ -441,21 +441,15 @@ final class CheckoutController
         $obj = $event->data->object;
         $werkId = (int) ($obj->metadata['werk_id'] ?? 0);
         if (!$werkId && str_starts_with($event->type, 'checkout.session.')) {
-            // Sitzungen ohne werk_id (z. B. aus einer früheren Shop-Fassung mit product_id): über den slug zuordnen
-            $slug = (string) ($obj->metadata['slug'] ?? '');
+            // Sitzung ohne werk_id: nur zuordnen, wenn der Shop sie selbst angelegt hat (eigene Bestellzeile). Ein slug in
+            // fremden Metadaten (Payment Link, andere Anwendung auf demselben Stripe-Konto) verkauft kein Werk.
             try {
-                $werkId = $slug !== '' ? (int) (Db::one('SELECT id FROM werke WHERE slug = ?', [$slug])['id'] ?? 0) : 0;
-                if (!$werkId && $slug === '') {
-                    // Sitzung ohne Shop-Angaben (z. B. Payment Link auf demselben Stripe-Konto): kein Fehler
+                $werkId = !empty($obj->id) ? (int) (Db::one('SELECT werk_id FROM bestellungen WHERE stripe_session_id = ?', [(string) $obj->id])['werk_id'] ?? 0) : 0;
+                if (!$werkId) {
                     Log::info("Webhook {$event->type}: Sitzung " . ($obj->id ?? '?') . ' gehört nicht zum Shop, ignoriert');
-                } elseif (!$werkId) {
-                    Log::error("Webhook {$event->type} ohne zuordenbares Werk (Sitzung " . ($obj->id ?? '?') . '). Bitte im Stripe-Dashboard prüfen.');
-                } elseif (!empty($obj->id)) {
-                    // Bestellzeile nachtragen, damit Betrag und Zahlungsdatum auch für solche Käufe in der Datenbank stehen
-                    Db::run('INSERT IGNORE INTO bestellungen (stripe_session_id, werk_id, betrag_cent) VALUES (?, ?, ?)', [(string) $obj->id, $werkId, $obj->amount_total ?? null]);
                 }
             } catch (\Throwable $e) {
-                Log::error("Webhook {$event->id}: Zuordnung über slug fehlgeschlagen: " . $e->getMessage());
+                Log::error("Webhook {$event->id}: Zuordnung über die Bestellung fehlgeschlagen: " . $e->getMessage());
                 try {
                     Db::run('DELETE FROM webhook_events WHERE event_id = ? AND fertig = 0', [$event->id]);
                 } catch (\Throwable) {

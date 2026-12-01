@@ -114,7 +114,7 @@ Dateien per **FTP**, alles Weitere per **SSH**.
    # im Browser genau https://matthiashuebner.art/<M>.txt öffnen: muss "innen" zeigen
    rm -f public/$M.txt $M.txt
    ```
-10. **Proxy prüfen:** Im Atelier anmelden und im Server-Log schauen, ob Einträge echte Besucher-IPs zeigen. Sitzt ein Proxy vor Apache, dessen Adresse in `TRUSTED_PROXIES` eintragen – sonst zählen alle Besucher als eine IP
+10. **Proxy prüfen:** Im Atelier anmelden und im Server-Log schauen, ob Einträge echte Besucher-IPs zeigen. Sitzt ein Proxy vor Apache, dessen Adresse in `TRUSTED_PROXIES` eintragen – sonst zählen alle Besucher als eine IP. Beendet dieser Proxy auch TLS, muss die HTTPS-Weiterleitung in `public/.htaccess` angepasst werden (sonst Endlosschleife), z. B. `RewriteCond %{HTTP:X-Forwarded-Proto} !=https` statt `%{HTTPS}` – nur zulässig, wenn ausschließlich der Proxy Apache erreicht. Auf dem Hetzner-Webhosting ist das nicht der Fall
 11. **Stripe** (Konto auf Matthias, zuerst im Testmodus):
     - Zahlungsmethoden aktivieren, Branding (Logo `public/assets/logo-mhart.png`, Farbe #1f1e24), Kunden-E-Mails „Erfolgreiche Zahlungen“, Website- und AGB-URL eintragen
     - Webhook: `https://matthiashuebner.art/api/stripe-webhook` mit den Ereignissen `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`; Signaturgeheimnis als `STRIPE_WEBHOOK_SECRET`
