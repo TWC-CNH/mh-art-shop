@@ -32,6 +32,8 @@ final class CheckoutController
         if ($c['stripeApiBase'] !== '') {
             $opts['api_base'] = $c['stripeApiBase']; // nur für Tests gegen einen lokalen Stripe-Ersatz
         }
+        // Kurze Netzwerkaussetzer abfangen (stripe-php sendet dabei automatisch Idempotenz-Schlüssel)
+        $opts['max_network_retries'] = 2;
         return new StripeClient($opts);
     }
 
@@ -284,6 +286,7 @@ final class CheckoutController
         $id = Http::query('session_id');
         $slug = mb_substr(Http::query('slug'), 0, 140);
         $released = false;
+        $session = null;
         $s = self::stripe();
         // Nur wer den Bezahlvorgang gestartet hat (Cookie mit derselben Sitzung), kann ihn abbrechen.
         // Ein bekannt gewordener Abbruch-Link allein reicht nicht; die Reservierung läuft dann regulär ab.
@@ -314,7 +317,11 @@ final class CheckoutController
                 Log::warn('Abbruch konnte nicht verarbeitet werden: ' . $e->getMessage());
             }
         }
-        self::rememberSessions(array_filter(self::mySessions(), fn ($x) => $x !== $id)); // nur diesen Vorgang vergessen
+        // Den Vorgang nur vergessen, wenn er sicher vorbei ist. Sonst (Schließen gescheitert, noch offen, Status unbekannt)
+        // bleibt er im Cookie: Weiterzahlen und ein zweiter Abbruch bleiben möglich.
+        if ($released || !$s || in_array($session?->status, ['expired', 'complete'], true)) {
+            self::rememberSessions(array_filter(self::mySessions(), fn ($x) => $x !== $id));
+        }
         // Den Hinweis „Reservierung aufgehoben, wieder frei“ nur zeigen, wenn das auch stimmt
         Http::redirect($slug !== '' ? $cfg['siteUrl'] . '/werk/' . rawurlencode($slug) . ($released ? '?abgebrochen=1' : '') : $cfg['siteUrl'] . '/');
     }

@@ -87,7 +87,7 @@ Die Ende-zu-Ende-Tests starten selbst einen PHP-Server und einen Stripe-Ersatz u
 Managed Server bzw. Webhosting: kein `sudo`, kein `apt`. Datenbank, SSL, Domain, Cron und PHP-Version in **konsoleH**,
 Dateien per **FTP**, alles Weitere per **SSH**.
 
-1. **Domain** `matthiashuebner.art` in konsoleH anlegen, **Dokumentenwurzel auf `…/matthiashuebner.art/public`** (mit `/public` am Ende!), PHP-Version 8.3 oder neuer
+1. **Domain** `matthiashuebner.art` in konsoleH anlegen, **Dokumentenwurzel auf `…/matthiashuebner.art/public`** (mit `/public` am Ende!), PHP-Version 8.3 oder neuer – die `.htaccess` im Projektordner sperrt als Sicherheitsnetz alles außerhalb von `public/`, falls die Wurzel doch falsch steht (dann ist die Seite gesperrt statt `.env` lesbar)
 2. **SSL** (Let's Encrypt) in konsoleH aktivieren und warten, bis das Zertifikat steht
 3. **Datenbank** in konsoleH anlegen, Zugangsdaten notieren; **Postfach** `anfragen@matthiashuebner.art` für SMTP
 4. Per SSH: PHP-Binary und Erweiterungen prüfen, Ordner anlegen

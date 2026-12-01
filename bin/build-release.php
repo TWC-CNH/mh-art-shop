@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') { exit; }
 
 $root = dirname(__DIR__);
 $out = "$root/build/release";
-$include = ['bin', 'data', 'migrations', 'public', 'src', 'composer.json', 'composer.lock', '.env.example', 'README.md'];
+$include = ['bin', 'data', 'migrations', 'public', 'src', 'composer.json', 'composer.lock', '.env.example', 'README.md', '.htaccess'];
 $skip = ['#^public/bilder/(?!\.htaccess$)#', '#^bin/build-release\.php$#'];
 
 function rrmdir(string $d): void

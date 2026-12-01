@@ -379,6 +379,10 @@ final class AtelierController
             'auszeichnungen' => json_encode(self::lines(Http::post('auszeichnungen')), JSON_UNESCAPED_UNICODE),
             'ausstellungen' => json_encode(self::lines(Http::post('ausstellungen')), JSON_UNESCAPED_UNICODE),
         ];
+        if ($data['sichtbar'] === 1 && !$main) {
+            // Ohne Foto kein Shop-Eintrag (leere Bilder auf der Seite, im Feed und bei Stripe)
+            return ['error' => 'Ein sichtbares Werk braucht ein Hauptfoto. Bitte ein Foto hochladen oder „Im Shop zeigen“ ausschalten.'];
+        }
 
         $expire = null;
         $releaseAfterExpire = false;

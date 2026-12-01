@@ -1,6 +1,8 @@
 # MH ART Shop – Apache (Hetzner). Dokumentenwurzel muss auf .../public zeigen.
 Options -Indexes
 DirectoryIndex index.php
+# Gegenstück zur .htaccess im Projektordner (die dort alles sperrt, falls die Wurzel falsch gesetzt ist)
+Require all granted
 
 <IfModule mod_rewrite.c>
   RewriteEngine On

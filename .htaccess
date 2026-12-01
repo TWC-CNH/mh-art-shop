@@ -1,0 +1,4 @@
+# Sicherheitsnetz: Zeigt die Dokumentenwurzel versehentlich auf diesen Ordner statt auf public/,
+# ist hier nichts abrufbar (.env, vendor/, storage/, src/ …). public/.htaccess gibt nur public/ wieder frei.
+Options -Indexes
+Require all denied

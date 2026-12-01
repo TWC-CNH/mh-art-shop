@@ -24,6 +24,12 @@ final class ShopTest extends TestCase
         self::$buyer = new Client('198.51.100.1');
     }
 
+    /** Ein vorhandenes Foto für Speichern im Atelier (sichtbare Werke brauchen ein Hauptfoto). */
+    private static function foto(): string
+    {
+        return json_encode([['url' => '/img/works/adhs-raum1.jpg', 'role' => 'haupt']]);
+    }
+
     private static function werk(string $slug): array
     {
         return Db::one('SELECT * FROM werke WHERE slug = ?', [$slug]);
@@ -355,7 +361,7 @@ final class ShopTest extends TestCase
         }
 
         // gleicher Titel → eigene Adresse
-        $c->post('/atelier/speichern', ['bilder' => '[]', 'preis' => ''] + $form);
+        $c->post('/atelier/speichern', ['bilder' => '[]', 'preis' => '', 'sichtbar' => 'nein'] + $form);
         $this->assertNull(self::werk('morgenrot-2')['preis_cent']);
 
         // Preis ändern + verkauft
@@ -427,7 +433,7 @@ final class ShopTest extends TestCase
         $this->assertSame(200, self::buy($free[0])->status);
         $sid = self::werk($free[0])['reserviert_session'];
         Stack::webhook('checkout.session.completed', ['id' => $sid, 'status' => 'complete', 'payment_status' => 'paid', 'amount_total' => 100, 'metadata' => ['werk_id' => (string) $w['id']]]);
-        $save = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'] . ' ', 'masse' => $w['masse'], 'preis' => (string) ($w['preis_cent'] / 100), 'status' => 'available', 'status_geladen' => 'available', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $save = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'] . ' ', 'masse' => $w['masse'], 'preis' => (string) ($w['preis_cent'] / 100), 'status' => 'available', 'status_geladen' => 'available', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertSame(303, $save->status);
         $this->assertStringEndsWith('?ok=inzwischen-verkauft', $save->header('location'));
         $this->assertStringContainsString('inzwischen verkauft', $c->get(parse_url($save->header('location'), PHP_URL_PATH) . '?ok=inzwischen-verkauft')->body);
@@ -436,7 +442,7 @@ final class ShopTest extends TestCase
         $this->assertSame($sid, $after['verkauft_session']);
 
         // bewusst von „Verkauft“ auf „Verfügbar“ umgestellt: das gilt
-        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => $w['masse'], 'status' => 'available', 'status_geladen' => 'sold', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => $w['masse'], 'status' => 'available', 'status_geladen' => 'sold', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertSame('available', self::werk($free[0])['status']);
 
         // Bestellstatus fällt bei vertauschter Reihenfolge der Ereignisse nicht von „bezahlt“ zurück
@@ -450,7 +456,7 @@ final class ShopTest extends TestCase
         // Werk wird im Atelier verkauft, während jemand bezahlt: die Stripe-Sitzung wird geschlossen
         $this->assertSame(200, self::buy($free[2])->status);
         $w2 = self::werk($free[2]);
-        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w2['id'], 'titel' => $w2['titel'], 'masse' => $w2['masse'], 'status' => 'sold', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w2['id'], 'titel' => $w2['titel'], 'masse' => $w2['masse'], 'status' => 'sold', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertSame('sold', self::werk($free[2])['status']);
         $this->assertSame('expired', Stack::stripeSessions()[$w2['reserviert_session']]['status']);
 
@@ -535,7 +541,7 @@ final class ShopTest extends TestCase
         $this->assertStringContainsString('2400 px', $r->body);
 
         // Neues Werk direkt als „Verkauft“ bekommt ein Verkaufsdatum
-        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => '', 'titel' => 'Schon verkauft', 'masse' => '50 x 40 cm', 'preis' => '900', 'status' => 'sold', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => '', 'titel' => 'Schon verkauft', 'masse' => '50 x 40 cm', 'preis' => '900', 'status' => 'sold', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertSame(\App\Catalog::today(), self::werk('schon-verkauft')['verkauft_am']);
 
         // Erfolgsmeldung nur aus festen Texten
@@ -561,7 +567,7 @@ final class ShopTest extends TestCase
         [$c, $csrf] = self::login('192.0.2.96');
         // Versandpreis: Tausenderpunkt und Komma wie beim Preis, 0 erlaubt, zu groß sauber abgelehnt
         $w = self::werk('blick');
-        $base = ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => $w['masse'], 'preis' => '390', 'status' => 'available', 'status_geladen' => 'available', 'sichtbar' => 'ja', 'bilder' => '[]'];
+        $base = ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => $w['masse'], 'preis' => '390', 'status' => 'available', 'status_geladen' => 'available', 'sichtbar' => 'ja', 'bilder' => self::foto()];
         $this->assertSame(303, $c->post('/atelier/speichern', ['versand' => '1.234,50'] + $base)->status);
         $this->assertSame(123450, (int) self::werk('blick')['versand_cent']);
         $this->assertSame(303, $c->post('/atelier/speichern', ['versand' => '0'] + $base)->status);
@@ -667,12 +673,12 @@ final class ShopTest extends TestCase
         // Preisänderung während eines Bezahlvorgangs beendet ihn
         self::buy($b);
         $wb = self::werk($b);
-        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wb['id'], 'titel' => $wb['titel'], 'masse' => $wb['masse'], 'preis' => (string) ($wb['preis_cent'] / 100 + 100), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wb['id'], 'titel' => $wb['titel'], 'masse' => $wb['masse'], 'preis' => (string) ($wb['preis_cent'] / 100 + 100), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertSame('expired', Stack::stripeSessions()[$wb['reserviert_session']]['status']);
         // nur Text geändert: Bezahlvorgang läuft weiter
         self::buy($b);
         $wb2 = self::werk($b);
-        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wb2['id'], 'titel' => $wb2['titel'] . ' ', 'masse' => $wb2['masse'], 'preis' => (string) ($wb2['preis_cent'] / 100), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wb2['id'], 'titel' => $wb2['titel'] . ' ', 'masse' => $wb2['masse'], 'preis' => (string) ($wb2['preis_cent'] / 100), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertSame('open', Stack::stripeSessions()[$wb2['reserviert_session']]['status']);
 
         // Stripe-Ausfall verbraucht keine Checkout-Plätze
@@ -750,7 +756,7 @@ final class ShopTest extends TestCase
         [$c, $csrf] = self::login('192.0.2.130');
         $wb = self::werk($b);
         Db::run("UPDATE werke SET reserviert_session = 'pending_test', reserviert_bis = ? WHERE id = ?", [gmdate('Y-m-d H:i:s', time() + 600), $wb['id']]);
-        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wb['id'], 'titel' => $wb['titel'], 'masse' => $wb['masse'], 'preis' => (string) ($wb['preis_cent'] / 100 + 10), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wb['id'], 'titel' => $wb['titel'], 'masse' => $wb['masse'], 'preis' => (string) ($wb['preis_cent'] / 100 + 10), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertNull(self::werk($b)['reserviert_session']);
 
         // Cookie des Bezahlvorgangs hält so lange wie die Reservierung
@@ -815,12 +821,18 @@ final class ShopTest extends TestCase
         }
         $this->assertSame($sid, self::werk($b)['reserviert_session']);
         $this->assertStringEndsWith("/werk/$b", $loc);
+        $this->assertContains($b, $buyer->get('/api/status')->json()['mine'] ?? [], 'Vorgang bleibt im Cookie: Weiterzahlen bleibt möglich');
         \App\Catalog::release((int) self::werk($b)['id'], $sid); // für die folgenden Tests freigeben
 
         // Position 0 bleibt ganz vorn
         [$c, $csrf] = self::login('192.0.2.140');
+        // Sichtbares Werk ohne Foto wird nicht gespeichert
+        $nofoto = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => '', 'titel' => 'Ohne Foto', 'masse' => '30 x 30 cm', 'preis' => '500', 'status' => 'available', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $this->assertSame(422, $nofoto->status);
+        $this->assertStringContainsString('braucht ein Hauptfoto', $nofoto->body);
+        $this->assertNull(Db::one("SELECT 1 FROM werke WHERE titel = 'Ohne Foto'"));
         $wd = self::werk($d);
-        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wd['id'], 'titel' => $wd['titel'], 'masse' => $wd['masse'], 'preis' => (string) ($wd['preis_cent'] / 100), 'status' => 'available', 'status_geladen' => 'available', 'sichtbar' => 'ja', 'position' => '0', 'bilder' => '[]']);
+        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wd['id'], 'titel' => $wd['titel'], 'masse' => $wd['masse'], 'preis' => (string) ($wd['preis_cent'] / 100), 'status' => 'available', 'status_geladen' => 'available', 'sichtbar' => 'ja', 'position' => '0', 'bilder' => self::foto()]);
         $this->assertSame(0, (int) self::werk($d)['position']);
 
         // Datenschutzerklärung nennt die tatsächliche Cookie-Dauer
@@ -836,7 +848,7 @@ final class ShopTest extends TestCase
         $slug = Db::one("SELECT slug FROM werke WHERE status = 'available' AND preis_cent IS NOT NULL AND reserviert_session IS NULL AND aktiv = 1 AND sichtbar = 1 AND versand_cent IS NULL AND masse LIKE '%x%' ORDER BY id LIMIT 1")['slug'];
         self::buy($slug);
         $w = self::werk($slug);
-        $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => '150 x 120 cm', 'preis' => (string) ($w['preis_cent'] / 100), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => '150 x 120 cm', 'preis' => (string) ($w['preis_cent'] / 100), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertStringEndsWith('?ok=bezahlvorgang-beendet', (string) $r->header('location'));
         $this->assertSame('expired', Stack::stripeSessions()[$w['reserviert_session']]['status']);
 
@@ -859,7 +871,7 @@ final class ShopTest extends TestCase
         [$c, $csrf] = self::login('192.0.2.160');
         $w = self::werk('frei');
         Db::run("UPDATE werke SET status = 'sold', verkauft_session = 'cs_a', doppelverkauf_session = 'cs_test_zweitzahlung' WHERE id = ?", [$w['id']]);
-        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => $w['masse'], 'status' => 'available', 'status_geladen' => 'sold', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => $w['masse'], 'status' => 'available', 'status_geladen' => 'sold', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $after = self::werk('frei');
         $this->assertSame('available', $after['status']);
         $this->assertSame('cs_test_zweitzahlung', $after['doppelverkauf_session']);
@@ -1009,7 +1021,7 @@ final class ShopTest extends TestCase
         $w = self::werk($b);
         $stripeCfg(['fail_expire' => true]);
         try {
-            $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => '150 x 120 cm', 'preis' => (string) ($w['preis_cent'] / 100 + 5), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
+            $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w['id'], 'titel' => $w['titel'], 'masse' => '150 x 120 cm', 'preis' => (string) ($w['preis_cent'] / 100 + 5), 'status' => 'available', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         } finally {
             $stripeCfg(['fail_expire' => false]);
         }
@@ -1049,7 +1061,7 @@ final class ShopTest extends TestCase
         $wb = self::werk($b);
         $stripeCfg(['fail_expire' => true]);
         try {
-            $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wb['id'], 'titel' => $wb['titel'], 'masse' => $wb['masse'], 'preis' => (string) ($wb['preis_cent'] / 100), 'status' => 'sold', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => '[]']);
+            $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $wb['id'], 'titel' => $wb['titel'], 'masse' => $wb['masse'], 'preis' => (string) ($wb['preis_cent'] / 100), 'status' => 'sold', 'status_geladen' => 'reserved', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         } finally {
             $stripeCfg(['fail_expire' => false]);
         }
@@ -1096,7 +1108,7 @@ final class ShopTest extends TestCase
         // Speichern mit Eingabefehler, Werk inzwischen entfernt: kein Entwurf als „Neues Werk“
         $w2 = self::werk($slugs[1]);
         Db::run('UPDATE werke SET aktiv = 0 WHERE id = ?', [$w2['id']]);
-        $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w2['id'], 'titel' => $w2['titel'], 'masse' => $w2['masse'], 'preis' => 'abc', 'status' => 'available', 'status_geladen' => 'available', 'sichtbar' => 'ja', 'bilder' => '[]']);
+        $r = $c->post('/atelier/speichern', ['csrf' => $csrf, 'id' => $w2['id'], 'titel' => $w2['titel'], 'masse' => $w2['masse'], 'preis' => 'abc', 'status' => 'available', 'status_geladen' => 'available', 'sichtbar' => 'ja', 'bilder' => self::foto()]);
         $this->assertStringEndsWith('/atelier?ok=nicht-mehr-da', (string) $r->header('location'));
         Db::run('UPDATE werke SET aktiv = 1 WHERE id = ?', [$w2['id']]);
     }
