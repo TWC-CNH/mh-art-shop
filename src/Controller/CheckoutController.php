@@ -239,7 +239,8 @@ final class CheckoutController
     private static function refundCheckoutSlot(string $sessionId, array $cfg): void
     {
         $win = $cfg['reserveMinutes'] * 60;
-        foreach (RateLimit::ids('checkout', RateLimit::clientIp(), $win) as $rid) {
+        // über alle IPs: die Sitzung kann von einem anderen Anschluss abgebrochen werden als sie begonnen wurde
+        foreach (RateLimit::bucketIds('checkout', $win) as $rid) {
             if (RateLimit::attempts('checkout-zu', "$sessionId|$rid", $win) > 0) {
                 RateLimit::undo($rid);
                 RateLimit::reset('checkout-zu', "$sessionId|$rid");

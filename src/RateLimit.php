@@ -118,6 +118,17 @@ final class RateLimit
         }
     }
 
+    /** IDs aller gezählten Versuche eines Zwecks im Fenster, gleich welcher Schlüssel. @return list<int> */
+    public static function bucketIds(string $bucket, int $windowSec): array
+    {
+        try {
+            return array_map(fn ($r) => (int) $r['id'], Db::all('SELECT id FROM rate_limits WHERE bucket = ? AND zeitpunkt > UTC_TIMESTAMP(3) - INTERVAL ? SECOND', [$bucket, $windowSec]));
+        } catch (\Throwable $e) {
+            Log::warn('Rate-Limit nicht lesbar: ' . $e->getMessage());
+            return [];
+        }
+    }
+
     /** IDs der gezählten Versuche im Fenster (z. B. um gezielt eigene zurückzunehmen). @return list<int> */
     public static function ids(string $bucket, string $id, int $windowSec): array
     {

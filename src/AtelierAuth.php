@@ -41,11 +41,17 @@ final class AtelierAuth
         $u = Db::one('SELECT * FROM atelier_benutzer WHERE benutzer = ? AND aktiv = 1', [mb_strtolower(trim($name))]);
         // Bei unbekanntem Benutzer gegen einen festen Hash prüfen: gleich viel Rechenzeit wie bei einem echten
         $pwOk = password_verify($password, $u['passwort_hash'] ?? (defined('PASSWORD_ARGON2ID') ? self::DUMMY_ARGON2ID : self::DUMMY_BCRYPT));
+        $isRecovery = (bool) preg_match('/^[A-Za-z0-9]{5}[\s-]?[A-Za-z0-9]{5}$/', trim($code));
         if (!$u || !$pwOk || $u['totp_enc'] === null) {
+            if ($isRecovery) {
+                // Ein Notfall-Code kostet bei richtigem Passwort eine Argon2id-Prüfung: hier ebenso,
+                // damit die Antwortzeit nicht verrät, ob das Passwort stimmt
+                password_verify(self::normalizeRecovery($code), self::DUMMY_ARGON2ID);
+            }
             return null;
         }
         // Notfall-Code (Format XXXXX-XXXXX) statt App-Code: einmalig gültig
-        if (preg_match('/^[A-Za-z0-9]{5}[\s-]?[A-Za-z0-9]{5}$/', trim($code))) {
+        if ($isRecovery) {
             return self::useRecoveryCode($u, $code);
         }
         try {
@@ -92,11 +98,18 @@ final class AtelierAuth
     private static function useRecoveryCode(array $u, string $code): ?array
     {
         $norm = self::normalizeRecovery($code);
-        // Nur Codes mit passender Kennung prüfen – meist genau einer statt bis zu zehn Argon2id-Prüfungen.
-        // Auch die Kennung mit dem alten Schlüssel (nach einem Schlüsselwechsel) und Klartext-Kennungen älterer Codes.
-        $old = Crypto::pseudonymOld(strtoupper($norm), 'notfall-kennung');
-        $tags = [self::recoveryTag($norm), $old !== null ? substr($old, 0, 2) : self::recoveryTag($norm), substr($norm, 0, 2)];
-        foreach (Db::all('SELECT id, code_hash FROM atelier_notfallcodes WHERE benutzer_id = ? AND benutzt IS NULL AND (kennung IN (?, ?, ?) OR kennung IS NULL)', [$u['id'], ...$tags]) as $row) {
+        try {
+            $tag = self::recoveryTag($u, $norm);
+        } catch (\Throwable $e) {
+            Log::error('2FA-Geheimnis nicht lesbar für Benutzer ' . $u['id'] . ': ' . $e->getMessage());
+            return null;
+        }
+        // Nur Codes mit passender Kennung prüfen – meist genau eine Argon2id-Prüfung statt bis zu zehn
+        $rows = Db::all('SELECT id, code_hash FROM atelier_notfallcodes WHERE benutzer_id = ? AND benutzt IS NULL AND (kennung = ? OR kennung IS NULL)', [$u['id'], $tag]);
+        if (!$rows) {
+            password_verify($norm, self::DUMMY_ARGON2ID); // gleiche Rechenzeit wie mit Treffer
+        }
+        foreach ($rows as $row) {
             if (password_verify($norm, $row['code_hash'])) {
                 if (Db::run('UPDATE atelier_notfallcodes SET benutzt = UTC_TIMESTAMP() WHERE id = ? AND benutzt IS NULL', [$row['id']]) !== 1) {
                     return null; // gleichzeitig schon verbraucht
@@ -112,19 +125,25 @@ final class AtelierAuth
 
     /** Erzeugt neue Notfall-Codes (alte werden ungültig). Liefert die Codes im Klartext – nur einmal anzeigen. */
     /**
-     * Kurzes Suchmerkmal eines Notfall-Codes (2 Hex-Zeichen eines geheimen HMAC), damit beim Anmelden nicht alle
-     * Argon2id-Hashes geprüft werden müssen – ohne die ersten Zeichen des Codes im Klartext zu speichern.
+     * Kurzes Suchmerkmal eines Notfall-Codes (2 Hex-Zeichen eines HMAC mit dem 2FA-Geheimnis des Benutzers), damit beim
+     * Anmelden nicht alle Argon2id-Hashes geprüft werden müssen – ohne die ersten Zeichen des Codes im Klartext zu speichern.
+     * Hängt nicht am DATA_ENCRYPTION_KEY: ein Schlüsselwechsel verschlüsselt das 2FA-Geheimnis nur neu, es bleibt gleich.
+     * Neue 2FA-Einrichtung erzeugt immer auch neue Notfall-Codes.
      */
-    private static function recoveryTag(string $code): string
+    private static function recoveryTag(array $u, string $code): string
     {
-        return substr(Crypto::pseudonym(strtoupper($code), 'notfall-kennung'), 0, 2);
+        $secret = Crypto::decrypt((string) $u['totp_enc'], 'atelier_benutzer/totp/' . $u['id'])['secret'];
+        return substr(hash_hmac('sha256', 'notfall-kennung|' . strtoupper($code), (string) $secret), 0, 2);
     }
 
     public static function newRecoveryCodes(string $name): array
     {
-        $u = Db::one('SELECT id FROM atelier_benutzer WHERE benutzer = ?', [mb_strtolower(trim($name))]);
+        $u = Db::one('SELECT id, totp_enc FROM atelier_benutzer WHERE benutzer = ?', [mb_strtolower(trim($name))]);
         if (!$u) {
             throw new \InvalidArgumentException("Benutzer $name gibt es nicht.");
+        }
+        if ($u['totp_enc'] === null) {
+            throw new \InvalidArgumentException("Benutzer $name hat noch keine Zwei-Faktor-Anmeldung (erst „2fa“ ausführen).");
         }
         $codes = [];
         Db::transaction(function () use ($u, &$codes) {
@@ -135,7 +154,7 @@ final class AtelierAuth
                     $c .= self::RECOVERY_ALPHABET[random_int(0, strlen(self::RECOVERY_ALPHABET) - 1)];
                 }
                 $codes[] = substr($c, 0, 5) . '-' . substr($c, 5);
-                Db::run('INSERT INTO atelier_notfallcodes (benutzer_id, code_hash, kennung) VALUES (?, ?, ?)', [$u['id'], self::hashPassword($c), self::recoveryTag($c)]);
+                Db::run('INSERT INTO atelier_notfallcodes (benutzer_id, code_hash, kennung) VALUES (?, ?, ?)', [$u['id'], self::hashPassword($c), self::recoveryTag($u, $c)]);
             }
         });
         return $codes;
