@@ -176,7 +176,8 @@ HTML,
         }
 
         // Eigener Zähler für die Meldung an Matthias: so kann niemand sein Postfach fluten, auch nicht mit immer derselben Adresse
-        $ownerOk = RateLimit::hit('widerruf-meldung', $ip, $cfg['limits']['withdrawPerIp'], 3600)['ok'];
+        $ownerSlot = RateLimit::hit('widerruf-meldung', $ip, $cfg['limits']['withdrawPerIp'], 3600);
+        $ownerOk = $ownerSlot['ok'];
         $owner = !$ownerOk && $stored ? ['sent' => false, 'reason' => 'Limit je IP (steht im Atelier)'] : Mailer::send(
             $cfg['contactEmail'],
             "Widerruf eingegangen: {$rec['contract']}",
@@ -186,6 +187,9 @@ HTML,
             . "\nNächste Schritte: Rückgabe abstimmen, nach Erhalt in Stripe erstatten und das Werk im Atelier wieder auf „Verfügbar“ stellen.",
             $rec['email']
         );
+        if ($ownerOk && !$owner['sent']) {
+            RateLimit::undo($ownerSlot['id'] ?? null); // Mailausfall: Platz zurückgeben
+        }
         Log::info("Widerruf {$rec['ref']}: gespeichert " . ($stored ? 'ja' : 'nein') . ', Bestätigung ' . ($mail['sent'] ? 'ja' : 'nein') . ', Meldung ' . ($owner['sent'] ? 'ja' : 'nein'));
 
         // Nirgends angekommen (weder gespeichert noch per Mail): dem Käufer ehrlich sagen und den Weg per E-Mail nennen,

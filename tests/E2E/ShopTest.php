@@ -1201,7 +1201,9 @@ final class ShopTest extends TestCase
         $r = $c->post('/anfrage', ['anliegen' => 'preis', 'werk' => 'nacht', 'seite' => Stack::base() . '/werk/nacht', 'name' => 'Max Test', 'email' => 'max@example.test', 'telefon' => '0123 456', 'nachricht' => 'Was kostet NACHT?', 'datenschutz' => 'ja'], ['Accept: application/json']);
         $this->assertSame(['ok' => true], $r->json());
         $this->assertSame(422, $c->post('/anfrage', ['name' => 'Max', 'email' => 'max@example.test', 'nachricht' => 'x'], ['Accept: application/json'])->status); // ohne Einwilligung
-        $this->assertSame(['ok' => true], $c->post('/anfrage', ['hp_a3k' => 'spam', 'name' => 'Bot'], ['Accept: application/json'])->json());
+        $trap = $c->post('/anfrage', ['hp_a3k' => 'spam', 'name' => 'Bot'], ['Accept: application/json']);
+        $this->assertSame(422, $trap->status);
+        $this->assertStringContainsString('verstecktes Feld', $trap->json()['error'] ?? '');
 
         $row = Db::one('SELECT * FROM anfragen ORDER BY id DESC LIMIT 1');
         $this->assertSame('preis', $row['anliegen']);

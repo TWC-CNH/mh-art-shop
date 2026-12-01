@@ -57,7 +57,9 @@ final class InquiryController
         $cfg = Config::get();
         $g = fn (string $k, int $n) => mb_substr(trim(Http::post($k, $n * 2)), 0, $n);
         if ($g('hp_a3k', 100) !== '') {
-            self::done(true); // Spam-Falle: so tun, als wäre alles gut
+            // Spam-Falle: sichtbar ablehnen (könnte auch Autofill eines echten Besuchers sein), mit dem Weg per E-Mail
+            Log::warn('Anfrage: Spam-Falle ausgefüllt, abgelehnt');
+            self::done(false, 422, 'Ihre Anfrage konnte nicht gesendet werden, weil ein verstecktes Feld ausgefüllt war (z. B. vom Browser). Bitte erneut senden oder direkt an ' . $cfg['contactEmail'] . ' schreiben.');
         }
         $d = [
             'anliegen' => in_array($g('anliegen', 20), self::KINDS, true) ? $g('anliegen', 20) : 'allgemein',

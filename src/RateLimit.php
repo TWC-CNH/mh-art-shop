@@ -73,9 +73,10 @@ final class RateLimit
             // könnten bei parallelen Anfragen einzelne mehr durchrutschen
             $lock = 'mh-rl-' . substr($k, 0, 48);
             if ((int) (Db::one('SELECT GET_LOCK(?, 5) AS l', [$lock])['l'] ?? 0) !== 1) {
-                // Sperre nicht bekommen (sehr viele gleichzeitige Anfragen auf denselben Schlüssel): ablehnen statt ungeschützt zählen
-                Log::warn("Rate-Limit: Sperre für $bucket nicht erhalten, Anfrage abgelehnt");
-                return ['ok' => false, 'retryAfter' => 5];
+                // Sperre nicht bekommen (Datenbankproblem oder extreme Last): wie bei jedem Datenbankfehler nicht blockieren –
+                // Kaufen und Widerrufen müssen dann trotzdem gehen
+                Log::warn("Rate-Limit: Sperre für $bucket nicht erhalten, Anfrage ohne Zählung durchgelassen");
+                return ['ok' => true, 'retryAfter' => 0];
             }
             try {
                 return self::hitLocked($bucket, $k, $limit, $windowSec);

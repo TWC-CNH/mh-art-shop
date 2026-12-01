@@ -66,7 +66,12 @@ final class Db
     /** Aktuelle Zeit als DATETIME-String in UTC. */
     public static function now(int $offsetSec = 0): string
     {
-        return gmdate('Y-m-d H:i:s', time() + $offsetSec);
+        // Uhr der Datenbank: alle Vergleiche laufen dort gegen UTC_TIMESTAMP()
+        try {
+            return (string) self::one('SELECT UTC_TIMESTAMP() + INTERVAL ? SECOND AS t', [$offsetSec])['t'];
+        } catch (\Throwable) {
+            return gmdate('Y-m-d H:i:s', time() + $offsetSec);
+        }
     }
 
     public static function transaction(callable $fn): mixed
