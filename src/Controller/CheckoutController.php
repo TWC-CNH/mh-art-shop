@@ -497,7 +497,8 @@ final class CheckoutController
                                 self::expireSession($r['expire']);
                                 Db::run('UPDATE bestellungen SET status = \'abgelaufen\' WHERE stripe_session_id = ? AND status = \'offen\'', [$r['expire']]);
                             } catch (\Throwable $e) {
-                                Log::warn("Offene Sitzung {$r['expire']} nach Verkauf nicht geschlossen: " . $e->getMessage());
+                                // Der andere Käufer könnte noch bezahlen (seine Reservierung ist schon aufgehoben): laut melden
+                                Log::error("ACHTUNG: Offene Sitzung {$r['expire']} nach Verkauf von Werk $werkId nicht geschlossen (" . $e->getMessage() . "). Bitte im Stripe-Dashboard schließen bzw. eine Zahlung darüber erstatten.");
                             }
                         }
                         // 'no_payment_required': z. B. Gutschein über den vollen Betrag – ebenfalls erledigt

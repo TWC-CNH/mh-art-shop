@@ -5,6 +5,7 @@ namespace App\Controller;
 
 use App\Catalog;
 use App\Config;
+use App\Db;
 use App\Http;
 use App\Log;
 use App\RateLimit;
@@ -45,11 +46,16 @@ final class ShopController
         }
         if ($s) {
             try {
-                $session = $s->checkout->sessions->retrieve($id)->toArray();
-                if (!empty($session['metadata']['slug'])) {
-                    // ohne Filter „verkaufte ausblenden“: das Werk ist ja gerade verkauft worden
-                    $work = Catalog::bySlugIncludingSold((string) $session['metadata']['slug']);
+                // Nur Sitzungen, die dieser Shop angelegt hat (eigene Bestellzeile); das Werk aus der Bestellung, nicht aus
+                // fremden Metadaten (Payment Link, andere Installation auf demselben Stripe-Konto)
+                $order = Db::one('SELECT w.slug FROM bestellungen b JOIN werke w ON w.id = b.werk_id WHERE b.stripe_session_id = ?', [$id]);
+                if (!$order) {
+                    Http::redirect('/');
                 }
+                $session = $s->checkout->sessions->retrieve($id)->toArray();
+                $session['metadata']['slug'] = $order['slug'];
+                // ohne Filter „verkaufte ausblenden“: das Werk ist ja gerade verkauft worden
+                $work = Catalog::bySlugIncludingSold((string) $order['slug']);
             } catch (\Throwable $e) {
                 Log::warn('Session nicht gefunden: ' . $e->getMessage());
                 if ($own) {

@@ -1480,6 +1480,12 @@ final class ShopTest extends TestCase
         $this->assertSame(422, $long->status);
         $this->assertStringContainsString("zu lang", $long->json()["error"] ?? "");
 
+        // Danke-Seite für eine fremde (nicht vom Shop angelegte) abgeschlossene Sitzung: keine Kaufbestätigung
+        Stack::updateStripeSession("cs_test_fremd_danke", ["id" => "cs_test_fremd_danke", "status" => "complete", "payment_status" => "paid", "metadata" => ["slug" => $free[0]]]);
+        $fd = (new Client("198.51.100.176"))->get("/danke?session_id=cs_test_fremd_danke");
+        $this->assertSame(303, $fd->status);
+        $this->assertStringEndsWith("/", (string) $fd->header("location"));
+
         // Zwei Tabs, zwei Käufe: Abbruch im ersten Tab (Platzhalter nicht ersetzt) gibt dessen Werk frei
         $tabs = new Client("198.51.100.171");
         self::buy($free[0], $tabs);
