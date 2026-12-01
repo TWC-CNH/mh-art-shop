@@ -36,7 +36,7 @@ final class RateLimit
     }
 
     /** Zwecke ohne Personenbezug: Schlüssel als einfacher Hash, damit ein Wechsel des DATA_ENCRYPTION_KEY laufende Käufe nicht trifft. */
-    private const PLAIN_BUCKETS = ['abbruch', 'checkout-zu'];
+    private const PLAIN_BUCKETS = ['abbruch'];
 
     private static function key(string $bucket, string $id): string
     {
@@ -120,17 +120,6 @@ final class RateLimit
             } catch (\Throwable $e) {
                 Log::warn('Rate-Limit nicht zurücknehmbar: ' . $e->getMessage());
             }
-        }
-    }
-
-    /** IDs aller gezählten Versuche eines Zwecks im Fenster, gleich welcher Schlüssel. @return list<int> */
-    public static function bucketIds(string $bucket, int $windowSec): array
-    {
-        try {
-            return array_map(fn ($r) => (int) $r['id'], Db::all('SELECT id FROM rate_limits WHERE bucket = ? AND zeitpunkt > UTC_TIMESTAMP(3) - INTERVAL ? SECOND', [$bucket, $windowSec]));
-        } catch (\Throwable $e) {
-            Log::warn('Rate-Limit nicht lesbar: ' . $e->getMessage());
-            return [];
         }
     }
 

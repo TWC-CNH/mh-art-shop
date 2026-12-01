@@ -267,6 +267,7 @@ final class AtelierAuth
         $secret = Totp::newSecret();
         Db::run('UPDATE atelier_benutzer SET totp_enc = ?, totp_letzter_schritt = NULL, totp_genutzt = NULL WHERE id = ?', [Crypto::encrypt(['secret' => $secret], 'atelier_benutzer/totp/' . $u['id']), $u['id']]);
         Db::run('DELETE FROM atelier_sessions WHERE benutzer_id = ?', [$u['id']]);
+        Db::run('DELETE FROM atelier_notfallcodes WHERE benutzer_id = ?', [$u['id']]); // passen nicht mehr zum neuen Geheimnis
         return $secret;
     }
 

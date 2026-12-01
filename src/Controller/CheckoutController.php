@@ -161,7 +161,9 @@ final class CheckoutController
         if (RateLimit::attempts('checkout', RateLimit::clientIp(), $cfg['reserveMinutes'] * 60) >= $cfg['limits']['checkoutPerIp']) {
             self::reply($back('zuviele'), 'zuviele', 429);
         }
-        $seconds = $cfg['reserveMinutes'] * 60 + 30;
+        // 5 Minuten über der Reservierungsdauer: Stripe verlangt mindestens 30 Minuten Laufzeit, Uhrabweichung und
+        // automatische Wiederholungsversuche beim Anlegen dürfen das nicht unterschreiten
+        $seconds = $cfg['reserveMinutes'] * 60 + 300;
         $token = Catalog::claim($work['id'], $seconds + 60);
         if ($token === null) {
             self::reply($back('vergeben'), 'vergeben', 409); // zählt nicht gegen die Begrenzung
@@ -189,7 +191,7 @@ final class CheckoutController
             // Geheimer Prüfwert nur im Abbruch-Link dieses Bezahlvorgangs; serverseitig an die Sitzung gebunden (s. u.)
             $nonce = bin2hex(random_bytes(16));
             $session = $s->checkout->sessions->create(self::sessionParams($work, $cfg, time() + $seconds, $nonce));
-            Db::run('INSERT INTO bestellungen (stripe_session_id, werk_id, betrag_cent) VALUES (?, ?, ?)', [$session->id, $work['id'], $work['priceCents']]);
+            Db::run('INSERT INTO bestellungen (stripe_session_id, werk_id, betrag_cent, begrenzung_id) VALUES (?, ?, ?, ?)', [$session->id, $work['id'], $work['priceCents'], $slot]);
             if (!Catalog::attachSession($work['id'], $token, $session->id, (int) $session->expires_at, (int) $work['priceCents'])) {
                 // Während die Sitzung entstand, wurde das Werk entfernt oder verkauft: Sitzung sofort schließen
                 try {
@@ -224,23 +226,22 @@ final class CheckoutController
         }
         // Prüfwert des Abbruch-Links zu dieser Sitzung merken: wer den Link hat, ist der Käufer (Stripe leitet nur ihn dorthin)
         RateLimit::hit('abbruch', $session->id . '|' . $nonce, PHP_INT_MAX, self::CANCEL_WINDOW);
-        if ($slot) {
-            // merken, welcher Platz der Begrenzung zu dieser Sitzung gehört (für die Rückgabe beim Abbruch)
-            RateLimit::hit('checkout-zu', $session->id . '|' . $slot, PHP_INT_MAX, $cfg['reserveMinutes'] * 60);
-        }
+
         self::reply($session->url, '', 303, $session->id);
     }
 
     /** Gibt den Platz der Begrenzung je IP zurück, der zu dieser (abgebrochenen/abgelaufenen) Sitzung gehört. */
     private static function refundCheckoutSlot(string $sessionId, array $cfg): void
     {
-        $win = $cfg['reserveMinutes'] * 60;
-        // über alle IPs: die Sitzung kann von einem anderen Anschluss abgebrochen werden als sie begonnen wurde
-        foreach (RateLimit::bucketIds('checkout', $win) as $rid) {
-            if (RateLimit::attempts('checkout-zu', "$sessionId|$rid", $win) > 0) {
-                RateLimit::undo($rid);
-                RateLimit::reset('checkout-zu', "$sessionId|$rid");
+        // Platz steht an der Bestellung: gilt auch, wenn der Käufer über einen anderen Anschluss abbricht
+        try {
+            $rid = Db::one('SELECT begrenzung_id FROM bestellungen WHERE stripe_session_id = ?', [$sessionId])['begrenzung_id'] ?? null;
+            if ($rid !== null) {
+                RateLimit::undo((int) $rid);
+                Db::run('UPDATE bestellungen SET begrenzung_id = NULL WHERE stripe_session_id = ?', [$sessionId]);
             }
+        } catch (\Throwable $e) {
+            Log::warn('Platz der Begrenzung nicht zurückgegeben: ' . $e->getMessage());
         }
     }
 
@@ -439,14 +440,19 @@ final class CheckoutController
         }
 
         $obj = $event->data->object;
-        $werkId = (int) ($obj->metadata['werk_id'] ?? 0);
-        if (!$werkId && str_starts_with($event->type, 'checkout.session.')) {
-            // Sitzung ohne werk_id: nur zuordnen, wenn der Shop sie selbst angelegt hat (eigene Bestellzeile). Ein slug in
-            // fremden Metadaten (Payment Link, andere Anwendung auf demselben Stripe-Konto) verkauft kein Werk.
+        $werkId = 0;
+        if (str_starts_with($event->type, 'checkout.session.')) {
+            // Nur Sitzungen, die dieser Shop selbst angelegt hat (eigene Bestellzeile), und das Werk aus dieser Bestellung.
+            // Metadaten fremder Sitzungen (Payment Link, Test-/Entwicklungsinstallation auf demselben Stripe-Konto)
+            // verkaufen oder reservieren hier nichts.
             try {
                 $werkId = !empty($obj->id) ? (int) (Db::one('SELECT werk_id FROM bestellungen WHERE stripe_session_id = ?', [(string) $obj->id])['werk_id'] ?? 0) : 0;
+                $meta = (int) ($obj->metadata['werk_id'] ?? 0);
                 if (!$werkId) {
-                    Log::info("Webhook {$event->type}: Sitzung " . ($obj->id ?? '?') . ' gehört nicht zum Shop, ignoriert');
+                    Log::info("Webhook {$event->type}: Sitzung " . ($obj->id ?? '?') . ' gehört nicht zu diesem Shop, ignoriert');
+                } elseif ($meta && $meta !== $werkId) {
+                    Log::error("Webhook {$event->type}: Sitzung {$obj->id} gehört laut Bestellung zu Werk $werkId, Metadaten nennen $meta. Ignoriert, bitte prüfen.");
+                    $werkId = 0;
                 }
             } catch (\Throwable $e) {
                 Log::error("Webhook {$event->id}: Zuordnung über die Bestellung fehlgeschlagen: " . $e->getMessage());

@@ -61,6 +61,9 @@ final class InquiryController
             Log::warn('Anfrage: Spam-Falle ausgefüllt, abgelehnt');
             self::done(false, 422, 'Ihre Anfrage konnte nicht gesendet werden, weil ein verstecktes Feld ausgefüllt war (z. B. vom Browser).');
         }
+        if (mb_strlen(Http::post('nachricht', 12000)) > 4000) {
+            self::done(false, 422, 'Die Nachricht ist zu lang (höchstens 4000 Zeichen). Bitte kürzen.');
+        }
         $d = [
             'anliegen' => in_array($g('anliegen', 20), self::KINDS, true) ? $g('anliegen', 20) : 'allgemein',
             'werk' => $g('werk', 140),

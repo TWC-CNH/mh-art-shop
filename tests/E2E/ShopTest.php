@@ -1470,6 +1470,16 @@ final class ShopTest extends TestCase
         $at->post("/atelier/erstattet", ["csrf" => $csrf, "id" => $w["id"], "sitzung" => "cs_test_doppelt"]);
         $this->assertNull(self::werk($free[0])["doppelverkauf_session"]);
 
+        // Fremde Sitzung mit werk_id (z. B. Testinstallation auf demselben Stripe-Konto) verkauft hier nichts
+        $w = self::werk($free[0]);
+        Stack::webhook("checkout.session.completed", ["id" => "cs_test_andere_installation", "status" => "complete", "payment_status" => "paid", "metadata" => ["werk_id" => (string) $w["id"]]], ownOrder: false);
+        $this->assertSame("available", self::werk($free[0])["status"]);
+
+        // Zu lange Nachricht wird abgelehnt statt still gekürzt
+        $long = (new Client("192.0.2.31"))->post("/anfrage", ["name" => "Max", "email" => "max@example.test", "nachricht" => str_repeat("x", 4001), "datenschutz" => "ja"], ["Accept: application/json"]);
+        $this->assertSame(422, $long->status);
+        $this->assertStringContainsString("zu lang", $long->json()["error"] ?? "");
+
         // Zwei Tabs, zwei Käufe: Abbruch im ersten Tab (Platzhalter nicht ersetzt) gibt dessen Werk frei
         $tabs = new Client("198.51.100.171");
         self::buy($free[0], $tabs);

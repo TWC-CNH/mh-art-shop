@@ -179,8 +179,13 @@ final class Stack
     }
 
     /** Signierter Webhook-Aufruf wie von Stripe. */
-    public static function webhook(string $type, array $object, string $secret = self::WEBHOOK_SECRET, ?string $eventId = null): Response
+    public static function webhook(string $type, array $object, string $secret = self::WEBHOOK_SECRET, ?string $eventId = null, bool $ownOrder = true): Response
     {
+        // Sitzungen mit werk_id gelten als vom Shop angelegt: Bestellzeile wie beim echten Checkout (falls noch nicht da)
+        if ($ownOrder && !empty($object['id']) && !empty($object['metadata']['werk_id'])) {
+            self::applyToProcess();
+            \App\Db::run('INSERT IGNORE INTO bestellungen (stripe_session_id, werk_id, betrag_cent) VALUES (?, ?, ?)', [$object['id'], (int) $object['metadata']['werk_id'], $object['amount_total'] ?? null]);
+        }
         $payload = json_encode(['id' => $eventId ?? 'evt_' . bin2hex(random_bytes(6)), 'object' => 'event', 'type' => $type, 'api_version' => '2025-01-27.acacia', 'data' => ['object' => $object]]);
         $t = time();
         $sig = "t=$t,v1=" . hash_hmac('sha256', "$t.$payload", $secret);

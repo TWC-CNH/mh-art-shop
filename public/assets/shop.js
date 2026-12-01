@@ -268,14 +268,14 @@
         if (!res.ok) {
           let msg = '';
           try { const d = await res.json(); if (res.status === 422 && typeof d.error === 'string') msg = d.error; } catch { /* keine JSON-Antwort */ }
-          throw new Error(msg);
+          throw Object.assign(new Error(msg), { fromServer: true });
         }
         form.reset();
         form.hidden = true;
         done.hidden = false;
         $('[data-inquiry-close]', done)?.focus();
       } catch (x) {
-        err.textContent = (x && x.message ? x.message + ' ' : '') + errText;
+        err.textContent = (x && x.fromServer && x.message ? x.message + ' ' : '') + errText;
         err.hidden = false;
       }
       btn.disabled = false;

@@ -80,4 +80,13 @@ final class ReviewFixes8Test extends TestCase
         $this->assertSame(["DE", "AT"], Config::get()["shippingCountries"]);
         putenv("SHIPPING_COUNTRIES");
     }
+
+    /** Neunundvierzigstes Review: neue 2FA-Einrichtung entfernt die alten (nicht mehr passenden) Notfall-Codes. */
+    public function testNeueZweiFaktorEinrichtungLoeschtAlteNotfallCodes(): void
+    {
+        [$name] = Stack::createUser();
+        \App\AtelierAuth::newRecoveryCodes($name);
+        \App\AtelierAuth::reset2fa($name);
+        $this->assertSame(0, (int) \App\Db::one("SELECT COUNT(*) AS n FROM atelier_notfallcodes n JOIN atelier_benutzer b ON b.id = n.benutzer_id WHERE b.benutzer = ?", [$name])["n"]);
+    }
 }

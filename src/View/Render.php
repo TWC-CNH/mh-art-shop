@@ -12,7 +12,7 @@ use App\Works;
  */
 final class Render
 {
-    public const ASSET_V = '21';
+    public const ASSET_V = '22';
 
     public const KIND_LABEL = ['detail' => 'Detail', 'raum' => 'Im Raum', 'ansicht' => 'Ansicht'];
 
@@ -377,7 +377,7 @@ final class Render
       <label class="field"><span>Name</span><input name="name" required autocomplete="name"></label>
       <label class="field"><span>E-Mail</span><input name="email" type="email" required autocomplete="email"></label>
       <label class="field field--wide"><span>Telefon <em>(optional)</em></span><input name="telefon" type="tel" autocomplete="tel"></label>
-      <label class="field field--wide"><span>Nachricht</span><textarea name="nachricht" rows="5" required></textarea></label>
+      <label class="field field--wide"><span>Nachricht</span><textarea name="nachricht" rows="5" maxlength="4000" required></textarea></label>
     </div>
     <label class="check"><input type="checkbox" name="datenschutz" value="ja" required><span>Ich bin einverstanden, dass meine Angaben zur Beantwortung der Anfrage verarbeitet werden (<a href="/datenschutz" target="_blank">Datenschutz</a>).</span></label>
     <button class="btn btn--wide" type="submit">Anfrage senden <span aria-hidden="true">→</span></button>
