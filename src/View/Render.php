@@ -620,7 +620,7 @@ final class Render
   ' . self::idx('05', 'Kauf') . '
   <h2 id="kaufen-h" class="display">So kommt ein Original ' . self::strich('zu Ihnen.', 'cyan') . '</h2>
   <ol class="steps">
-    <li><span class="num">01</span><h3>Werk wählen</h3><p>Jedes Bild gibt es genau einmal. Im Bezahlvorgang ist es ' . self::str($cfg['reserveMinutes']) . ' Minuten für Sie reserviert.</p></li>
+    <li><span class="num">01</span><h3>Werk wählen</h3><p>Jedes Bild gibt es genau einmal. Im Bezahlvorgang ist es mindestens ' . self::str($cfg['reserveMinutes']) . ' Minuten für Sie reserviert.</p></li>
     <li><span class="num">02</span><h3>Sicher bezahlen</h3><p>Verschlüsselt über Stripe: Karte, Apple Pay, Google Pay und weitere Verfahren.</p></li>
     <li><span class="num">03</span><h3>Persönlich verpackt</h3><p>Versichert unterwegs in ' . e($cfg['deliveryDays']) . ' Werktagen, oder Sie holen es im Atelier ab.</p></li>
     <li><span class="num">04</span><h3>Mit Zertifikat</h3><p>Signiertes Unikat mit Certificate of Authenticity. 14 Tage Widerrufsrecht.</p></li>
@@ -776,7 +776,7 @@ final class Render
         <input type="hidden" name="slug" value="' . e($work['slug']) . '">
         <button class="btn btn--wide btn--buy" type="submit">Original kaufen <span aria-hidden="true">→</span></button>
       </form>
-      <p class="hint">Weiter zur sicheren Bezahlung bei Stripe. Das Werk ist dort ' . self::str($cfg['reserveMinutes']) . ' Minuten für Sie reserviert.</p>
+      <p class="hint">Weiter zur sicheren Bezahlung bei Stripe. Das Werk ist dort mindestens ' . self::str($cfg['reserveMinutes']) . ' Minuten für Sie reserviert.</p>
       <a class="text-link" href="mailto:' . e($cfg['contactEmail']) . '?subject=' . $mailSubject . '&body=' . $mailBody . '" data-inquiry="frage" ' . $inq . '>Lieber erst eine Frage stellen</a>';
         }
 

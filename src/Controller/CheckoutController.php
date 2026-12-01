@@ -525,7 +525,7 @@ final class CheckoutController
         } catch (\Throwable $e) {
             Log::error("Fehler bei {$event->type}: " . $e->getMessage());
             try {
-                Db::run('DELETE FROM webhook_events WHERE event_id = ?', [$event->id]); // Stripe soll es erneut zustellen
+                Db::run('DELETE FROM webhook_events WHERE event_id = ? AND fertig = 0', [$event->id]); // Stripe soll es erneut zustellen
             } catch (\Throwable) {
             }
             http_response_code(500); // Stripe versucht es dann erneut

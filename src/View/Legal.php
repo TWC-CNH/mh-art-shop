@@ -51,7 +51,7 @@ final class Legal
 <h2>§ 3 Vertragsschluss</h2>
 <p>Die Darstellung der Werke im Shop ist kein rechtlich bindendes Angebot, sondern eine Aufforderung zur Bestellung. Mit dem Klick auf „Original kaufen“ gelangen Sie zum Bezahlvorgang unseres Zahlungsdienstleisters Stripe. Dort geben Sie Ihre Daten ein und können sie vor dem Absenden prüfen und korrigieren. Mit dem Klick auf den Bezahl-Button geben Sie ein verbindliches Kaufangebot ab. Der Vertrag kommt zustande, wenn die Zahlung erfolgreich abgeschlossen ist; die Bestätigung erhalten Sie per E-Mail. Der Vertragstext wird nicht gespeichert, die Bestelldaten erhalten Sie mit der Bestätigung. Vertragssprache ist Deutsch.</p>
 <h2>§ 4 Reservierung</h2>
-<p>Während des Bezahlvorgangs ist das Werk für ' . $n($c['reserveMinutes']) . ' Minuten reserviert. Wird der Vorgang in dieser Zeit nicht abgeschlossen, wird die Reservierung aufgehoben. Sollte ein Werk trotz Reservierung durch einen technischen Fehler doppelt bezahlt werden, wird die spätere Zahlung unverzüglich und vollständig erstattet.</p>
+<p>Während des Bezahlvorgangs ist das Werk mindestens ' . $n($c['reserveMinutes']) . ' Minuten reserviert. Wird der Vorgang nicht abgeschlossen, wird die Reservierung spätestens nach ' . $n((int) $c['reserveMinutes'] + 10) . ' Minuten aufgehoben. Sollte ein Werk trotz Reservierung durch einen technischen Fehler doppelt bezahlt werden, wird die spätere Zahlung unverzüglich und vollständig erstattet.</p>
 <h2>§ 5 Preise und Versandkosten</h2>
 <p>' . ($c['kleinunternehmer'] ? 'Alle Preise sind Endpreise. Als Kleinunternehmer gemäß § 19 UStG wird keine Umsatzsteuer berechnet.' : 'Alle Preise enthalten die gesetzliche Umsatzsteuer.') . ' Hinzu kommen die im Bezahlvorgang angezeigten Versandkosten, siehe <a href="/versand">Versand &amp; Zahlung</a>.</p>
 <h2>§ 6 Zahlung</h2>
@@ -106,7 +106,7 @@ Hiermit widerrufe(n) ich/wir (*) den von mir/uns (*) abgeschlossenen Vertrag üb
 <h2>Zahlung</h2>
 <p>Die Zahlung läuft verschlüsselt über Stripe. Welche Zahlungsarten verfügbar sind (z. B. Kreditkarte, Apple Pay, Google Pay, SEPA, Klarna, PayPal), sehen Sie im Bezahlvorgang. Ihre Kartendaten werden nicht auf dieser Website verarbeitet oder gespeichert.</p>
 <h2>Reservierung</h2>
-<p>Sobald Sie auf „Original kaufen“ klicken, ist das Werk ' . $n($c['reserveMinutes']) . ' Minuten für Sie reserviert. Danach wird es automatisch wieder freigegeben.</p>',
+<p>Sobald Sie auf „Original kaufen“ klicken, ist das Werk mindestens ' . $n($c['reserveMinutes']) . ' Minuten für Sie reserviert. Wird nicht bezahlt, wird es spätestens nach ' . $n((int) $c['reserveMinutes'] + 10) . ' Minuten automatisch wieder freigegeben.</p>',
                 ];
 
             case 'datenschutz':
