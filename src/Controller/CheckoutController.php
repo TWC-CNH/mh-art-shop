@@ -47,7 +47,20 @@ final class CheckoutController
         if (!$s) {
             throw new \RuntimeException('Stripe nicht eingerichtet: Sitzung kann nicht geschlossen werden');
         }
-        $s->checkout->sessions->expire($sessionId);
+        try {
+            $s->checkout->sessions->expire($sessionId);
+        } catch (\Throwable $e) {
+            // Stripe schließt nur offene Sitzungen. Ist sie schon abgelaufen (5-Minuten-Puffer, Webhook unterwegs),
+            // ist das Ziel erreicht. Abgeschlossen (bezahlt) oder unbekannt bleibt ein Fehler.
+            try {
+                $status = $s->checkout->sessions->retrieve($sessionId)->status;
+            } catch (\Throwable) {
+                throw $e;
+            }
+            if ($status !== 'expired') {
+                throw $e;
+            }
+        }
     }
 
     /** Eigene Bezahlvorgänge dieses Browsers (Cookie, höchstens 5, durch Punkte getrennt). */
@@ -331,6 +344,10 @@ final class CheckoutController
                 // Nur freigeben, wenn die Sitzung sicher nicht mehr bezahlt werden kann. Ist sie noch offen (z. B. in einem
                 // zweiten Tab) oder unbekannt, bleibt die Reservierung bis zum Ablauf bzw. bis zum Webhook „expired“.
                 $werkId = (int) ($session?->metadata['werk_id'] ?? 0);
+                if (!$werkId && $session && $slug !== '') {
+                    // Sitzung ohne werk_id: über den slug zuordnen (freigegeben wird nur, wenn sie das Werk wirklich reserviert)
+                    $werkId = (int) (Db::one('SELECT id FROM werke WHERE slug = ?', [$slug])['id'] ?? 0);
+                }
                 if ($session && in_array($session->status, ['expired'], true) && $werkId) {
                     $released = Catalog::release($werkId, $id);
                     Db::run('UPDATE bestellungen SET status = \'abgelaufen\' WHERE stripe_session_id = ? AND status = \'offen\'', [$id]);

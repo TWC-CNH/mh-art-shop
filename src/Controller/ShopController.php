@@ -142,7 +142,7 @@ final class ShopController
             $items[] = "  <item>\n    <g:id>" . self::x($w['slug']) . "</g:id>\n"
                 . '    <title>' . self::x("{$w['title']} – Originalgemälde von {$cfg['artistName']}" . ($w['year'] ? ", {$w['year']}" : '')) . "</title>\n"
                 . '    <description>' . self::x(trim(($w['description'] ?: '') . " {$w['technique']}, {$w['size']}. Signiertes Unikat mit Echtheitszertifikat.")) . "</description>\n"
-                . "    <link>{$cfg['siteUrl']}/werk/" . self::x($w['slug']) . "</link>\n"
+                . '    <link>' . self::x($cfg['siteUrl'] . '/werk/' . rawurlencode((string) $w['slug'])) . "</link>\n"
                 . '    <g:image_link>' . self::x(self::abs($w['image'])) . '</g:image_link>'
                 . ($w['uvImage'] ? "\n    <g:additional_image_link>" . self::x(self::abs($w['uvImage'])) . '</g:additional_image_link>' : '') . "\n"
                 . '    <g:availability>' . ($w['status'] === 'available' ? 'in_stock' : 'out_of_stock') . "</g:availability>\n"

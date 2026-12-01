@@ -1404,6 +1404,16 @@ final class ShopTest extends TestCase
         $this->assertStringContainsString("nicht noch einmal", $r->body);
         Db::run("UPDATE werke SET reserviert_bis = NULL, reserviert_session = NULL WHERE slug = ?", [$free[1]]);
 
+        // Atelier: Sitzung bei Stripe schon abgelaufen (5-Minuten-Puffer), Reservierung steht noch: Preisänderung gilt
+        self::buy($free[0]);
+        $w = self::werk($free[0]);
+        Stack::updateStripeSession($w["reserviert_session"], ["status" => "expired"]);
+        [$at, $csrf] = self::login("192.0.2.190");
+        $r = $at->post("/atelier/speichern", ["csrf" => $csrf, "id" => $w["id"], "titel" => $w["titel"], "masse" => $w["masse"], "preis" => (string) ($w["preis_cent"] / 100 + 7), "status" => "available", "status_geladen" => "reserved", "sichtbar" => "ja", "bilder" => self::foto()]);
+        $this->assertStringEndsWith("?ok=bezahlvorgang-beendet", (string) $r->header("location"));
+        $this->assertSame((int) $w["preis_cent"] + 700, (int) self::werk($free[0])["preis_cent"]);
+        $this->assertNull(self::werk($free[0])["reserviert_session"]);
+
         // Zwei Tabs, zwei Käufe: Abbruch im ersten Tab (Platzhalter nicht ersetzt) gibt dessen Werk frei
         $tabs = new Client("198.51.100.171");
         self::buy($free[0], $tabs);
