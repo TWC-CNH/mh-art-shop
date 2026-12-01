@@ -186,14 +186,8 @@ final class CheckoutController
 
         $session = null;
         try {
-            // Geheimnis dieses Browsers (Cookie, für alle Tabs dasselbe) und daraus ein Prüfwert je Werk im Abbruch-Link:
-            // nur damit darf der Abbruch die Sitzung über das Werk suchen
-            $browser = Http::cookie('mh_cn');
-            if (!preg_match('/^[0-9a-f]{32}$/', $browser)) {
-                $browser = bin2hex(random_bytes(16));
-            }
-            Http::setCookie('mh_cn', $browser, $cfg['reserveMinutes'] * 60 + 900, '/api', 'Lax');
-            $nonce = self::cancelNonce($browser, (string) $work['slug']);
+            // Geheimer Prüfwert nur im Abbruch-Link dieses Bezahlvorgangs; serverseitig an die Sitzung gebunden (s. u.)
+            $nonce = bin2hex(random_bytes(16));
             $session = $s->checkout->sessions->create(self::sessionParams($work, $cfg, time() + $seconds, $nonce));
             Db::run('INSERT INTO bestellungen (stripe_session_id, werk_id, betrag_cent) VALUES (?, ?, ?)', [$session->id, $work['id'], $work['priceCents']]);
             if (!Catalog::attachSession($work['id'], $token, $session->id, (int) $session->expires_at, (int) $work['priceCents'])) {
@@ -228,6 +222,8 @@ final class CheckoutController
             }
             self::reply($back('fehler'), 'fehler', 500);
         }
+        // Prüfwert des Abbruch-Links zu dieser Sitzung merken: wer den Link hat, ist der Käufer (Stripe leitet nur ihn dorthin)
+        RateLimit::hit('abbruch', $session->id . '|' . $nonce, PHP_INT_MAX, self::CANCEL_WINDOW);
         if ($slot) {
             // merken, welcher Platz der Begrenzung zu dieser Sitzung gehört (für die Rückgabe beim Abbruch)
             RateLimit::hit('checkout-zu', $session->id . '|' . $slot, PHP_INT_MAX, $cfg['reserveMinutes'] * 60);
@@ -248,10 +244,13 @@ final class CheckoutController
         }
     }
 
-    /** Prüfwert für den Abbruch-Link: aus dem Browser-Geheimnis und dem Werk (mehrere Tabs/Werke gleichzeitig möglich). */
-    private static function cancelNonce(string $browserSecret, string $slug): string
+    /** Gültigkeit des Prüfwerts im Abbruch-Link (Stripe-Sitzungen laufen höchstens 24 Stunden). */
+    private const CANCEL_WINDOW = 86400 + 3600;
+
+    /** Gehört der Prüfwert aus dem Abbruch-Link zu dieser Sitzung? */
+    private static function cancelNonceValid(string $sessionId, string $nonce): bool
     {
-        return substr(hash_hmac('sha256', 'abbruch|' . $slug, $browserSecret), 0, 32);
+        return preg_match('/^[0-9a-f]{32}$/', $nonce) === 1 && RateLimit::attempts('abbruch', $sessionId . '|' . $nonce, self::CANCEL_WINDOW) > 0;
     }
 
     private static function sessionParams(array $work, array $cfg, int $expiresAt, string $nonce = ''): array
@@ -335,17 +334,19 @@ final class CheckoutController
         $released = false;
         $session = null;
         $s = self::stripe();
-        $browser = Http::cookie('mh_cn');
-        if (!preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && $slug !== '' && $browser !== '' && hash_equals(self::cancelNonce($browser, $slug), Http::query('n'))) {
-            // Kommt der Platzhalter {CHECKOUT_SESSION_ID} nicht ersetzt an: eigene Sitzung über Cookie und Werk finden.
-            // Nur mit dem geheimen Wert aus dem eigenen Abbruch-Link – ein Link von einer fremden Seite (nur ?slug=)
-            // kann so keinen laufenden Bezahlvorgang beenden.
+        $n = Http::query('n');
+        if (!preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && $slug !== '') {
+            // Kommt der Platzhalter {CHECKOUT_SESSION_ID} nicht ersetzt an: Sitzung über das Werk finden – nur wenn
+            // der geheime Prüfwert aus genau diesem Abbruch-Link zu ihr gehört. Ein Link von einer fremden
+            // Seite (nur ?slug=) oder ein alter Link zu einer früheren Sitzung beendet so keinen laufenden Bezahlvorgang.
             $res = (string) (Db::one('SELECT reserviert_session FROM werke WHERE slug = ?', [$slug])['reserviert_session'] ?? '');
-            $id = $res !== '' && self::isMine($res) ? $res : $id;
+            // Bewusst nicht über das Cookie allein: das schickt der Browser auch bei Links von fremden Seiten mit
+            $id = $res !== '' && self::cancelNonceValid($res, $n) ? $res : $id;
         }
-        // Nur wer den Bezahlvorgang gestartet hat (Cookie mit derselben Sitzung), kann ihn abbrechen.
-        // Ein bekannt gewordener Abbruch-Link allein reicht nicht; die Reservierung läuft dann regulär ab.
-        if ($s && preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && self::isMine($id)) {
+        // Nur wer den Bezahlvorgang gestartet hat (Cookie mit derselben Sitzung oder Prüfwert aus dem eigenen
+        // Abbruch-Link), kann ihn abbrechen. Die Sitzungsnummer allein reicht nicht.
+        $mine = preg_match('/^cs_[A-Za-z0-9_]+$/', $id) && (self::isMine($id) || self::cancelNonceValid($id, $n));
+        if ($s && $mine) {
             try {
                 $session = $s->checkout->sessions->retrieve($id);
                 if ($session->status === 'open') {
@@ -387,6 +388,8 @@ final class CheckoutController
         // ebenfalls, damit die Danke-Seite im eigenen Browser vollständig bleibt.
         if ($released || !$s || ($session?->status === 'expired')) {
             self::rememberSessions(array_filter(self::mySessions(), fn ($x) => $x !== $id));
+        } elseif ($mine && !self::isMine($id)) {
+            self::rememberSessions([...self::mySessions(), $id]); // Cookie hatte sie verloren (gleichzeitige Tabs): wieder merken
         }
         // Den Hinweis „Reservierung aufgehoben, wieder frei“ nur zeigen, wenn das auch stimmt
         Http::redirect($slug !== '' ? $cfg['siteUrl'] . '/werk/' . rawurlencode($slug) . ($released ? '?abgebrochen=1' : '') : $cfg['siteUrl'] . '/');
@@ -400,7 +403,9 @@ final class CheckoutController
             exit('Method Not Allowed');
         }
         $cfg = Config::get();
-        if ($cfg['stripeSecretKey'] === '' || $cfg['stripeWebhookSecret'] === '') {
+        // Nur das Webhook-Geheimnis ist nötig: ein leerer STRIPE_SECRET_KEY pausiert das Kaufen, Zahlungsmeldungen
+        // (z. B. späte SEPA-Zahlungen) müssen trotzdem verarbeitet werden
+        if ($cfg['stripeWebhookSecret'] === '') {
             http_response_code(500);
             exit('Webhook nicht konfiguriert');
         }

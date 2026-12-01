@@ -225,6 +225,7 @@
     const form = $('[data-inquiry-form]', dlg);
     const done = $('[data-inq-done]', dlg);
     const err = $('[data-inq-error]', dlg);
+    const errText = err ? err.textContent : '';
     const TEXT = {
       preis: (w) => ({ eyebrow: 'Preisanfrage', title: `Preis für „${w}“`, sub: 'Ich nenne Ihnen den Preis und beantworte gern Fragen zu Versand und Hängung.', msg: `Guten Tag Herr Hübner,\n\nich interessiere mich für „${w}“ und bitte um den Preis.\n\nViele Grüße` }),
       frage: (w) => ({ eyebrow: 'Frage zum Werk', title: `Frage zu „${w}“`, sub: 'Zu Maßen, Rahmen, Versand oder einem Besuch im Atelier.', msg: `Guten Tag Herr Hübner,\n\nich habe eine Frage zu „${w}“:\n\n` }),
@@ -264,12 +265,17 @@
       err.hidden = true;
       try {
         const res = await fetch('/anfrage', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(new FormData(form)).toString(), credentials: 'same-origin' });
-        if (!res.ok) throw new Error(res.status);
+        if (!res.ok) {
+          let msg = '';
+          try { const d = await res.json(); if (res.status === 422 && typeof d.error === 'string') msg = d.error; } catch { /* keine JSON-Antwort */ }
+          throw new Error(msg);
+        }
         form.reset();
         form.hidden = true;
         done.hidden = false;
         $('[data-inquiry-close]', done)?.focus();
-      } catch {
+      } catch (x) {
+        err.textContent = (x && x.message ? x.message + ' ' : '') + errText;
         err.hidden = false;
       }
       btn.disabled = false;

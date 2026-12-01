@@ -56,6 +56,7 @@ final class AtelierController
             'entfernt' => 'Werk aus dem Shop entfernt.',
             'entfernen-bezahlvorgang' => 'Nicht entfernt: Für dieses Werk läuft gerade ein Bezahlvorgang, der sich nicht beenden ließ. Bitte in einer halben Stunde erneut versuchen.',
             'verkauft-zahlung-laeuft' => 'Gespeichert als „Verkauft“. Achtung: Ein laufender Bezahlvorgang ließ sich nicht beenden. Zahlt der Käufer noch, erscheint hier ein Hinweis zur Erstattung.',
+            'erstattet' => 'Hinweis auf die zweite Zahlung entfernt.',
             'bezahlvorgang-laeuft' => 'Teilweise gespeichert: Ein laufender Bezahlvorgang ließ sich gerade nicht beenden. Preis, Versand, Maße und Sichtbarkeit bleiben deshalb unverändert, das Werk bleibt bis zum Ablauf reserviert. Bitte später erneut speichern.',
             'bezahlvorgang-beendet' => 'Gespeichert. Ein laufender Bezahlvorgang für dieses Werk wurde beendet, weil sich Preis, Versand oder Sichtbarkeit geändert haben.',
             'nicht-mehr-da' => 'Das Werk wurde inzwischen aus dem Shop entfernt. Die Änderungen wurden nicht gespeichert.',
@@ -148,7 +149,8 @@ final class AtelierController
             $statusNote = '<p class="at-note">Gerade reserviert: Jemand ist im Bezahlvorgang (bis ' . $until . ' Uhr). Danach wird es automatisch verkauft oder wieder frei.</p>';
         }
         if (!$isNew && !empty($r['doppelverkauf_session'])) {
-            $statusNote .= '<p class="at-error">Achtung: Für dieses Werk ist eine zweite Zahlung eingegangen (Stripe-Sitzung ' . e($r['doppelverkauf_session']) . '). Bitte in Stripe erstatten.</p>';
+            $statusNote .= '<div class="at-error"><p>Achtung: Für dieses Werk ist eine zweite Zahlung eingegangen (Stripe-Sitzung ' . e($r['doppelverkauf_session']) . '). Bitte in Stripe erstatten.</p>'
+                . '<form method="post" action="/atelier/erstattet">' . self::csrfField() . '<input type="hidden" name="id" value="' . e((string) $r['id']) . '"><input type="hidden" name="sitzung" value="' . e($r['doppelverkauf_session']) . '"><button class="btn btn--ghost" type="submit">Erstattung erledigt</button></form></div>';
         }
         $lines = fn ($list) => e(implode("\n", $list ?? []));
         $roleOpts = '';
@@ -776,6 +778,12 @@ final class AtelierController
                     self::editPage(self::draft($prev), $r['error']);
                 }
                 Http::redirect('/atelier/werk/' . $r['id'] . '?ok=' . $r['msg']);
+            }
+            if ($path === '/atelier/erstattet' && $method === 'POST') {
+                // Nur genau den angezeigten Hinweis löschen (kam inzwischen eine weitere Zahlung, bleibt der Hinweis)
+                $id = (int) Http::post('id', 12);
+                Db::run('UPDATE werke SET doppelverkauf_session = NULL WHERE id = ? AND doppelverkauf_session = ?', [$id, Http::post('sitzung', 255)]);
+                Http::redirect('/atelier/werk/' . $id . '?ok=erstattet');
             }
             if ($path === '/atelier/archivieren' && $method === 'POST') {
                 $id = (int) Http::post('id', 12);

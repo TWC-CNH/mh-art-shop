@@ -112,7 +112,6 @@ final class ShopTest extends TestCase
         $fremd = self::$buyer->get('/api/cancel?slug=cool');
         $this->assertStringEndsWith('/werk/cool', (string) $fremd->header('location'));
         $this->assertSame($sid, self::werk('cool')['reserviert_session']);
-        $this->assertNotSame('', (string) self::$buyer->cookie('mh_cn'));
         self::$buyer->get('/api/cancel?session_id=' . rawurlencode('{CHECKOUT_SESSION_ID}') . '&slug=cool&n=falsch');
         $this->assertSame($sid, self::werk('cool')['reserviert_session'], 'falscher Prüfwert beendet nichts');
         $url = (string) Stack::stripeSessions()[$sid]['params']['cancel_url'];
@@ -1448,6 +1447,24 @@ final class ShopTest extends TestCase
         $this->assertNull(self::werk($free[0])["reserviert_session"]);
         $loc = (string) $early->get("/api/cancel?session_id=" . $w["reserviert_session"] . "&slug=" . $free[0])->header("location");
         $this->assertStringEndsWith("?abgebrochen=1", $loc);
+
+        // Cookie verloren (gleichzeitige Tabs): Abbruch-Link mit Prüfwert gilt trotzdem, fremder Browser ohne Prüfwert nicht
+        $lost = new Client("198.51.100.173");
+        self::buy($free[0], $lost);
+        $sidL = self::werk($free[0])["reserviert_session"];
+        $this->assertStringEndsWith("/werk/" . $free[0], (string) (new Client("198.51.100.174"))->get("/api/cancel?session_id=$sidL&slug=" . $free[0])->header("location"));
+        $this->assertSame($sidL, self::werk($free[0])["reserviert_session"], "Sitzungsnummer allein reicht nicht");
+        $cu = str_replace("{CHECKOUT_SESSION_ID}", $sidL, (string) Stack::stripeSessions()[$sidL]["params"]["cancel_url"]);
+        $r = (new Client("198.51.100.175"))->get(substr($cu, strpos($cu, "/api/cancel")));
+        $this->assertStringEndsWith("?abgebrochen=1", (string) $r->header("location"));
+        $this->assertNull(self::werk($free[0])["reserviert_session"]);
+
+        // Hinweis auf zweite Zahlung lässt sich im Atelier als erledigt markieren
+        Db::run("UPDATE werke SET doppelverkauf_session = \x27cs_test_doppelt\x27 WHERE slug = ?", [$free[0]]);
+        $w = self::werk($free[0]);
+        $this->assertStringContainsString("Erstattung erledigt", $at->get("/atelier/werk/" . $w["id"])->body);
+        $at->post("/atelier/erstattet", ["csrf" => $csrf, "id" => $w["id"], "sitzung" => "cs_test_doppelt"]);
+        $this->assertNull(self::werk($free[0])["doppelverkauf_session"]);
 
         // Zwei Tabs, zwei Käufe: Abbruch im ersten Tab (Platzhalter nicht ersetzt) gibt dessen Werk frei
         $tabs = new Client("198.51.100.171");

@@ -59,7 +59,7 @@ final class InquiryController
         if ($g('hp_a3k', 100) !== '') {
             // Spam-Falle: sichtbar ablehnen (könnte auch Autofill eines echten Besuchers sein), mit dem Weg per E-Mail
             Log::warn('Anfrage: Spam-Falle ausgefüllt, abgelehnt');
-            self::done(false, 422, 'Ihre Anfrage konnte nicht gesendet werden, weil ein verstecktes Feld ausgefüllt war (z. B. vom Browser). Bitte erneut senden oder direkt an ' . $cfg['contactEmail'] . ' schreiben.');
+            self::done(false, 422, 'Ihre Anfrage konnte nicht gesendet werden, weil ein verstecktes Feld ausgefüllt war (z. B. vom Browser).');
         }
         $d = [
             'anliegen' => in_array($g('anliegen', 20), self::KINDS, true) ? $g('anliegen', 20) : 'allgemein',
