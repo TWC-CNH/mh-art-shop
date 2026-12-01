@@ -44,6 +44,10 @@ final class ShopController
         if (!preg_match('/^cs_[A-Za-z0-9_]+$/', $id) || !$limit['ok']) {
             Http::redirect('/');
         }
+        if (!$s && $own) {
+            // Kaufen gerade pausiert (kein Stripe-Schlüssel), Käufer kommt gerade von der Zahlung zurück: nicht zur Startseite
+            Http::html(Render::processing(), 503);
+        }
         if ($s) {
             try {
                 // Nur Sitzungen, die dieser Shop angelegt hat (eigene Bestellzeile); das Werk aus der Bestellung, nicht aus

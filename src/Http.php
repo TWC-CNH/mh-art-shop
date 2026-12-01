@@ -67,7 +67,9 @@ final class Http
         $p = parse_url($src, PHP_URL_PORT);
         // Auch das Schema muss passen: http://… gilt nicht als eigene Herkunft der https-Seite
         $scheme = strtolower((string) parse_url($src, PHP_URL_SCHEME));
-        return $h !== null && $scheme === (self::isHttps() ? 'https' : 'http') && ($p ? "$h:$p" : $h) === $host;
+        // Schema der Anfrage selbst (nicht aus SITE_URL): http://… gilt nicht für die https-Seite, lokal über http geht es trotzdem
+        $requestScheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+        return $h !== null && $scheme === $requestScheme && ($p ? "$h:$p" : $h) === $host;
     }
 
     public static function isHttps(): bool

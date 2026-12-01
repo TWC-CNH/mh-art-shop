@@ -178,6 +178,12 @@ HTML,
         // Eigener Zähler für die Meldung an Matthias: so kann niemand sein Postfach fluten, auch nicht mit immer derselben Adresse
         $ownerSlot = RateLimit::hit('widerruf-meldung', $ip, $cfg['limits']['withdrawPerIp'], 3600);
         $ownerOk = $ownerSlot['ok'];
+        if (!$ownerOk && !$mail['sent'] && !$perIp['ok']) {
+            // Käufer bekommt wegen der IP-Grenze keine Bestätigung (geteilter Anschluss): Matthias muss es erfahren, um sie von Hand zu schicken – eigene, etwas
+            // höhere Grenze, damit auch das kein Postfach-Fluten erlaubt
+            $ownerSlot = RateLimit::hit('widerruf-meldung-nachholen', $ip, $cfg['limits']['withdrawPerIp'] * 4, 3600);
+            $ownerOk = $ownerSlot['ok'];
+        }
         $owner = !$ownerOk && $stored ? ['sent' => false, 'reason' => 'Limit je IP (steht im Atelier)'] : Mailer::send(
             $cfg['contactEmail'],
             "Widerruf eingegangen: {$rec['contract']}",

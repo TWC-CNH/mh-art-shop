@@ -23,10 +23,14 @@ final class ReviewFixes8Test extends TestCase
         putenv("SITE_URL=https://matthiashuebner.art");
         Config::reset();
         $_SERVER["HTTP_HOST"] = "matthiashuebner.art";
+        $_SERVER["HTTPS"] = "on";
         $_SERVER["HTTP_ORIGIN"] = "https://matthiashuebner.art";
         $this->assertTrue(Http::sameOrigin());
         $_SERVER["HTTP_ORIGIN"] = "http://matthiashuebner.art";
         $this->assertFalse(Http::sameOrigin());
+        // Lokal über http mit der Produktions-.env (SITE_URL https): POST bleibt möglich
+        unset($_SERVER["HTTPS"]);
+        $this->assertTrue(Http::sameOrigin());
     }
 
     public function testKostenloserVersandIstKeineAbholung(): void
