@@ -300,6 +300,8 @@ final class ShopTest extends TestCase
         $this->assertMatchesRegularExpression('/^[A-Z2-9]{5}-[A-Z2-9]{5}$/', $codes[0]);
         $this->assertSame(10, (int) Db::one('SELECT COUNT(*) AS n FROM atelier_notfallcodes n JOIN atelier_benutzer b ON b.id = n.benutzer_id WHERE b.benutzer = ?', [$user[0]])['n']);
         $this->assertStringNotContainsString($codes[0], json_encode(Db::all('SELECT code_hash FROM atelier_notfallcodes')), 'nur Hash gespeichert');
+        $kennungen = array_column(Db::all('SELECT n.kennung FROM atelier_notfallcodes n JOIN atelier_benutzer b ON b.id = n.benutzer_id WHERE b.benutzer = ?', [$user[0]]), 'kennung');
+        $this->assertNotContains(substr($codes[0], 0, 2), $kennungen, 'Anfang des Codes nicht im Klartext gespeichert');
         $rec = ['benutzer' => $user[0], 'passwort' => Stack::PASSWORD, 'code' => '', 'notfallcode' => strtolower(str_replace('-', '', $codes[0]))];
         $viaRecovery = new Client('192.0.2.17');
         $r = $viaRecovery->post('/atelier/login', $rec);

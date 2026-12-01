@@ -662,7 +662,7 @@ final class AtelierController
             $win = $cfg['limits']['loginWindowMin'] * 60;
             // Jeder Versuch belegt vor der Passwortprüfung einen Platz (atomar), damit auch viele
             // gleichzeitige Anfragen nicht mehr als das Limit an Versuchen bekommen. Erfolg gibt nur den eigenen Platz zurück.
-            $slot = RateLimit::hit('login', $ip, $cfg['limits']['loginFailsPerIp'], $win);
+            $slot = RateLimit::hit('login', $ip, $cfg['limits']['loginFailsPerIp'], $win, true);
             if (!$slot['ok']) {
                 self::loginPage("Zu viele Fehlversuche. Bitte in {$cfg['limits']['loginWindowMin']} Minuten erneut versuchen.", 429);
             }
@@ -675,7 +675,7 @@ final class AtelierController
             // Den Rest schützt der Zwei-Faktor-Code.
             if (RateLimit::attempts('login-user', $name, $win) >= $cfg['limits']['loginFailsPerIp'] * 2) {
                 Log::warn('Atelier: viele Fehlversuche für einen Benutzernamen');
-                if (!RateLimit::hit('login-user-ip', $name . '|' . $ip, 3, $win)['ok']) {
+                if (!RateLimit::hit('login-user-ip', $name . '|' . $ip, 3, $win, true)['ok']) {
                     self::loginPage("Zu viele Fehlversuche. Bitte in {$cfg['limits']['loginWindowMin']} Minuten erneut versuchen.", 429);
                 }
             }

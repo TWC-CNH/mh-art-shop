@@ -92,8 +92,11 @@ final class AtelierAuth
     private static function useRecoveryCode(array $u, string $code): ?array
     {
         $norm = self::normalizeRecovery($code);
-        // Nur Codes mit passender Kennung (erste zwei Zeichen) prüfen – meist genau einer statt bis zu zehn Argon2id-Prüfungen
-        foreach (Db::all('SELECT id, code_hash FROM atelier_notfallcodes WHERE benutzer_id = ? AND benutzt IS NULL AND (kennung = ? OR kennung IS NULL)', [$u['id'], substr($norm, 0, 2)]) as $row) {
+        // Nur Codes mit passender Kennung prüfen – meist genau einer statt bis zu zehn Argon2id-Prüfungen.
+        // Auch die Kennung mit dem alten Schlüssel (nach einem Schlüsselwechsel) und Klartext-Kennungen älterer Codes.
+        $old = Crypto::pseudonymOld(strtoupper($norm), 'notfall-kennung');
+        $tags = [self::recoveryTag($norm), $old !== null ? substr($old, 0, 2) : self::recoveryTag($norm), substr($norm, 0, 2)];
+        foreach (Db::all('SELECT id, code_hash FROM atelier_notfallcodes WHERE benutzer_id = ? AND benutzt IS NULL AND (kennung IN (?, ?, ?) OR kennung IS NULL)', [$u['id'], ...$tags]) as $row) {
             if (password_verify($norm, $row['code_hash'])) {
                 if (Db::run('UPDATE atelier_notfallcodes SET benutzt = UTC_TIMESTAMP() WHERE id = ? AND benutzt IS NULL', [$row['id']]) !== 1) {
                     return null; // gleichzeitig schon verbraucht
@@ -108,6 +111,15 @@ final class AtelierAuth
     }
 
     /** Erzeugt neue Notfall-Codes (alte werden ungültig). Liefert die Codes im Klartext – nur einmal anzeigen. */
+    /**
+     * Kurzes Suchmerkmal eines Notfall-Codes (2 Hex-Zeichen eines geheimen HMAC), damit beim Anmelden nicht alle
+     * Argon2id-Hashes geprüft werden müssen – ohne die ersten Zeichen des Codes im Klartext zu speichern.
+     */
+    private static function recoveryTag(string $code): string
+    {
+        return substr(Crypto::pseudonym(strtoupper($code), 'notfall-kennung'), 0, 2);
+    }
+
     public static function newRecoveryCodes(string $name): array
     {
         $u = Db::one('SELECT id FROM atelier_benutzer WHERE benutzer = ?', [mb_strtolower(trim($name))]);
@@ -123,7 +135,7 @@ final class AtelierAuth
                     $c .= self::RECOVERY_ALPHABET[random_int(0, strlen(self::RECOVERY_ALPHABET) - 1)];
                 }
                 $codes[] = substr($c, 0, 5) . '-' . substr($c, 5);
-                Db::run('INSERT INTO atelier_notfallcodes (benutzer_id, code_hash, kennung) VALUES (?, ?, ?)', [$u['id'], self::hashPassword($c), substr($c, 0, 2)]);
+                Db::run('INSERT INTO atelier_notfallcodes (benutzer_id, code_hash, kennung) VALUES (?, ?, ?)', [$u['id'], self::hashPassword($c), self::recoveryTag($c)]);
             }
         });
         return $codes;

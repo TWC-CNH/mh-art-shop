@@ -65,7 +65,7 @@ final class InquiryController
             'anliegen' => in_array($g('anliegen', 20), self::KINDS, true) ? $g('anliegen', 20) : 'allgemein',
             'werk' => $g('werk', 140),
             'seite' => $g('seite', 300),
-            'name' => preg_replace('/\s+/u', ' ', $g('name', 120)),
+            'name' => preg_replace('/\s+/u', ' ', $g('name', 120)) ?? '',
             'email' => mb_strtolower($g('email', 200)),
             'telefon' => preg_replace('/[^\d+()\/ -]/', '', $g('telefon', 40)),
             'nachricht' => $g('nachricht', 4000),

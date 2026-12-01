@@ -240,14 +240,16 @@ final class CheckoutController
     {
         $shipEur = Works::shippingFor($work, $cfg);
         [$dMin, $dMax] = array_pad(array_map('intval', explode('-', $cfg['deliveryDays'])), 2, 0);
+        $dMin = $dMin ?: 3;
+        $dMax = max($dMin, $dMax ?: max($dMin, 7)); // nie kleiner als das Minimum (z. B. DELIVERY_DAYS=10)
         $shipping = [[
             'shipping_rate_data' => [
                 'display_name' => 'Versicherter Versand',
                 'type' => 'fixed_amount',
                 'fixed_amount' => ['amount' => (int) round($shipEur * 100), 'currency' => 'eur'],
                 'delivery_estimate' => [
-                    'minimum' => ['unit' => 'business_day', 'value' => $dMin ?: 3],
-                    'maximum' => ['unit' => 'business_day', 'value' => $dMax ?: 7],
+                    'minimum' => ['unit' => 'business_day', 'value' => $dMin],
+                    'maximum' => ['unit' => 'business_day', 'value' => $dMax],
                 ],
                 'tax_behavior' => 'inclusive',
             ],

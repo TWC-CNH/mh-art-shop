@@ -62,7 +62,7 @@ final class RateLimit
      * Zählt einen Versuch. Ist das Limit im Fenster erreicht, wird nicht gezählt.
      * @return array{ok: bool, retryAfter: int}
      */
-    public static function hit(string $bucket, string $id, int $limit, int $windowSec): array
+    public static function hit(string $bucket, string $id, int $limit, int $windowSec, bool $strict = false): array
     {
         try {
             // Atomar auch bei vielen gleichzeitigen Anfragen: erst eintragen, dann zählen, wie viele Einträge
@@ -75,8 +75,9 @@ final class RateLimit
             if ((int) (Db::one('SELECT GET_LOCK(?, 5) AS l', [$lock])['l'] ?? 0) !== 1) {
                 // Sperre nicht bekommen (Datenbankproblem oder extreme Last): wie bei jedem Datenbankfehler nicht blockieren –
                 // Kaufen und Widerrufen müssen dann trotzdem gehen
-                Log::warn("Rate-Limit: Sperre für $bucket nicht erhalten, Anfrage ohne Zählung durchgelassen");
-                return ['ok' => true, 'retryAfter' => 0];
+                // Ausnahme $strict (Atelier-Login): dort lieber kurz ablehnen als ungezählte Passwortversuche zulassen
+                Log::warn("Rate-Limit: Sperre für $bucket nicht erhalten, Anfrage " . ($strict ? 'abgelehnt' : 'ohne Zählung durchgelassen'));
+                return ['ok' => !$strict, 'retryAfter' => $strict ? 5 : 0];
             }
             try {
                 return self::hitLocked($bucket, $k, $limit, $windowSec);
@@ -85,7 +86,7 @@ final class RateLimit
             }
         } catch (\Throwable $e) {
             Log::warn('Rate-Limit nicht speicherbar: ' . $e->getMessage());
-            return ['ok' => true, 'retryAfter' => 0];
+            return ['ok' => !$strict, 'retryAfter' => $strict ? 5 : 0];
         }
     }
 
