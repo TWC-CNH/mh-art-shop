@@ -415,7 +415,7 @@ final class AtelierController
                 $id = Db::lastId();
                 $msg = 'angelegt';
             } else {
-                $prev = Db::one('SELECT status, masse, format, thumb, sichtbar, preis_cent, versand_cent, reserviert_session, (reserviert_bis > UTC_TIMESTAMP()) AS reserviert FROM werke WHERE id = ? AND aktiv = 1 FOR UPDATE', [$id]);
+                $prev = Db::one('SELECT status, verkauft_session, masse, format, thumb, sichtbar, preis_cent, versand_cent, reserviert_session, (reserviert_bis > UTC_TIMESTAMP()) AS reserviert FROM werke WHERE id = ? AND aktiv = 1 FOR UPDATE', [$id]);
                 if (!$prev) {
                     return ['error' => 'Das Werk gibt es nicht mehr.', 'gone' => true];
                 }
@@ -440,6 +440,10 @@ final class AtelierController
                 } elseif ($statusChanged && $status === 'available' && $prev['status'] === 'sold') {
                     // doppelverkauf_session bleibt: die zweite Zahlung muss trotzdem erstattet werden
                     Db::run('UPDATE werke SET status = \'available\', verkauft_am = NULL, verkauft_session = NULL WHERE id = ?', [$id]);
+                    if ($prev['verkauft_session']) {
+                        // Kauf vermerken, damit eine spät eingehende Zahlung (SEPA) das Werk nicht erneut verkauft
+                        Db::run('UPDATE bestellungen SET status = \'zurueckgesetzt\' WHERE stripe_session_id = ? AND status = \'offen\'', [$prev['verkauft_session']]);
+                    }
                 } elseif (!$statusChanged && $prev['status'] === 'sold' && $status !== 'sold') {
                     $msg = 'inzwischen-verkauft';
                 }

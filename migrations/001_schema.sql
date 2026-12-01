@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS bestellungen (
   stripe_session_id VARCHAR(255) NOT NULL,
   werk_id           INT UNSIGNED NOT NULL,
   betrag_cent       INT UNSIGNED NULL,
-  status            VARCHAR(20)  NOT NULL DEFAULT 'offen', -- offen|bezahlt|abgelaufen|fehlgeschlagen
+  status            VARCHAR(20)  NOT NULL DEFAULT 'offen', -- offen|bezahlt|abgelaufen|fehlgeschlagen|zurueckgesetzt
   erstellt          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   bezahlt_am        DATETIME     NULL,
   PRIMARY KEY (id),

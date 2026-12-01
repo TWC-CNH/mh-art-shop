@@ -143,6 +143,7 @@ final class CheckoutController
                 if ($open->status === 'expired') {
                     // eigene Sitzung ist bei Stripe abgelaufen (Webhook noch unterwegs): Reservierung freigeben, neu kaufen
                     Catalog::release((int) $row['id'], (string) $row['reserviert_session']);
+                    self::refundCheckoutSlot((string) $row['reserviert_session'], $cfg); // abgelaufener Versuch zählt nicht
                     Db::run('UPDATE bestellungen SET status = \'abgelaufen\' WHERE stripe_session_id = ? AND status = \'offen\'', [(string) $row['reserviert_session']]);
                 }
             } catch (\Throwable $e) {
@@ -232,6 +233,18 @@ final class CheckoutController
             RateLimit::hit('checkout-zu', $session->id . '|' . $slot, PHP_INT_MAX, $cfg['reserveMinutes'] * 60);
         }
         self::reply($session->url, '', 303, $session->id);
+    }
+
+    /** Gibt den Platz der Begrenzung je IP zurück, der zu dieser (abgebrochenen/abgelaufenen) Sitzung gehört. */
+    private static function refundCheckoutSlot(string $sessionId, array $cfg): void
+    {
+        $win = $cfg['reserveMinutes'] * 60;
+        foreach (RateLimit::ids('checkout', RateLimit::clientIp(), $win) as $rid) {
+            if (RateLimit::attempts('checkout-zu', "$sessionId|$rid", $win) > 0) {
+                RateLimit::undo($rid);
+                RateLimit::reset('checkout-zu', "$sessionId|$rid");
+            }
+        }
     }
 
     /** Prüfwert für den Abbruch-Link: aus dem Browser-Geheimnis und dem Werk (mehrere Tabs/Werke gleichzeitig möglich). */
@@ -358,12 +371,7 @@ final class CheckoutController
                     $released = Catalog::release($werkId, $id);
                     if ($released) {
                         // Abgebrochener Kauf zählt nicht gegen die Grenze je IP (sonst nach 3 Abbrüchen kein Kauf mehr möglich)
-                        foreach (RateLimit::ids('checkout', RateLimit::clientIp(), $cfg['reserveMinutes'] * 60) as $rid) {
-                            if (RateLimit::attempts('checkout-zu', "$id|$rid", $cfg['reserveMinutes'] * 60) > 0) {
-                                RateLimit::undo($rid); // genau der Platz dieses Kaufs
-                                RateLimit::reset('checkout-zu', "$id|$rid");
-                            }
-                        }
+                        self::refundCheckoutSlot($id, $cfg);
                     }
                     Db::run('UPDATE bestellungen SET status = \'abgelaufen\' WHERE stripe_session_id = ? AND status = \'offen\'', [$id]);
                 }
@@ -460,6 +468,13 @@ final class CheckoutController
                     if ($failedBefore) {
                         // Zustellung kam nach „Zahlung gescheitert“ an (z. B. erneuter Versuch von Stripe): nicht verkaufen
                         Log::warn("Webhook: verspätetes completed für gescheiterte Zahlung $sid ignoriert");
+                        break;
+                    }
+                    if ($werkId && (Db::one('SELECT status FROM bestellungen WHERE stripe_session_id = ?', [$sid])['status'] ?? '') === 'zurueckgesetzt') {
+                        // Matthias hat dieses Werk nach diesem Kauf von Hand wieder auf „Verfügbar“ gestellt (z. B. Widerruf):
+                        // die spät eingegangene Zahlung verkauft es nicht erneut und beendet keine fremden Bezahlvorgänge
+                        Log::error("ACHTUNG: Zahlung für Sitzung $sid eingegangen, Werk $werkId war inzwischen wieder verfügbar gestellt. Bitte prüfen und ggf. im Stripe-Dashboard erstatten.");
+                        Db::run('UPDATE bestellungen SET bezahlt_am = IF(?, UTC_TIMESTAMP(), bezahlt_am) WHERE stripe_session_id = ?', [in_array($obj->payment_status ?? '', ['paid', 'no_payment_required'], true) ? 1 : 0, $sid]);
                         break;
                     }
                     if ($werkId) {

@@ -1424,6 +1424,22 @@ final class ShopTest extends TestCase
         $at->post("/atelier/speichern", ["csrf" => $csrf, "id" => $w["id"], "titel" => $w["titel"], "masse" => $w["masse"], "preis" => (string) ($w["preis_cent"] / 100), "position" => "-1", "status" => "available", "status_geladen" => "available", "sichtbar" => "ja", "bilder" => self::foto()]);
         $this->assertSame(0, (int) self::werk($free[0])["position"]);
 
+        // SEPA-Kauf, von Hand zurückgesetzt (Widerruf), neuer Interessent reserviert: späte Zahlung verkauft nicht erneut
+        self::buy($free[0]);
+        $w = self::werk($free[0]);
+        $sepa = ["id" => $w["reserviert_session"], "status" => "complete", "payment_status" => "unpaid", "metadata" => ["werk_id" => (string) $w["id"]]];
+        Stack::webhook("checkout.session.completed", $sepa);
+        $this->assertSame("sold", self::werk($free[0])["status"]);
+        $at->post("/atelier/speichern", ["csrf" => $csrf, "id" => $w["id"], "titel" => $w["titel"], "masse" => $w["masse"], "preis" => (string) ($w["preis_cent"] / 100), "status" => "available", "status_geladen" => "sold", "sichtbar" => "ja", "bilder" => self::foto()]);
+        $this->assertSame("available", self::werk($free[0])["status"]);
+        self::buy($free[0]);
+        $neu = self::werk($free[0])["reserviert_session"];
+        Stack::webhook("checkout.session.async_payment_succeeded", ["payment_status" => "paid"] + $sepa);
+        $this->assertSame("available", self::werk($free[0])["status"]);
+        $this->assertSame($neu, self::werk($free[0])["reserviert_session"], "Bezahlvorgang des neuen Interessenten läuft weiter");
+        $this->assertSame("open", Stack::stripeSessions()[$neu]["status"]);
+        Db::run("UPDATE werke SET reserviert_bis = NULL, reserviert_session = NULL WHERE slug = ?", [$free[0]]);
+
         // Zwei Tabs, zwei Käufe: Abbruch im ersten Tab (Platzhalter nicht ersetzt) gibt dessen Werk frei
         $tabs = new Client("198.51.100.171");
         self::buy($free[0], $tabs);
