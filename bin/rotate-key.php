@@ -60,6 +60,10 @@ if ($failed) {
     echo "\n$failed Eintrag/Einträge konnten nicht entschlüsselt werden. DATA_ENCRYPTION_KEY_OLD NICHT entfernen, erst klären.\n";
     exit(1);
 }
+// Kennungen der Notfall-Codes hängen am Schlüssel und lassen sich ohne die Codes nicht neu berechnen: leeren,
+// dann werden diese Codes beim Anmelden ohne Vorauswahl geprüft (etwas langsamer, aber sie bleiben gültig)
+$tags = Db::run('UPDATE atelier_notfallcodes SET kennung = NULL WHERE benutzt IS NULL AND kennung IS NOT NULL');
+echo str_pad('atelier_notfallcodes', 18) . " Kennung geleert: $tags\n";
 echo "\nFertig, nichts mehr mit altem Schlüssel. DATA_ENCRYPTION_KEY_OLD kann aus der .env entfernt werden.\n";
 echo "Hinweis: Zähler der Missbrauchsbegrenzung beginnen mit dem neuen Schlüssel von vorn (unkritisch).\n";
 echo "Hinweis: Beleg-Links zu Widerrufen der letzten 24 Stunden gelten nur, solange DATA_ENCRYPTION_KEY_OLD gesetzt ist –\n";

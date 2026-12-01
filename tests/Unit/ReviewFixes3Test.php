@@ -119,6 +119,7 @@ final class ReviewFixes3Test extends TestCase
         $keyB = str_repeat('b', 64);
         // Daten mit Schlüssel A
         [$name, $secret] = Stack::createUser();
+        $codes = AtelierAuth::newRecoveryCodes($name);
         Db::run("INSERT INTO widerrufe (ref, eingang, daten_enc, email_hmac) VALUES ('W-ROT', UTC_TIMESTAMP(), ?, ?)", [Crypto::encrypt(['email' => 'rot@example.test', 'name' => 'R'], 'widerrufe/W-ROT'), Crypto::pseudonym('rot@example.test', 'email')]);
 
         $out = Stack::php('bin/rotate-key.php', [], ['DATA_ENCRYPTION_KEY' => $keyB, 'DATA_ENCRYPTION_KEY_OLD' => $keyA]);
@@ -133,6 +134,7 @@ final class ReviewFixes3Test extends TestCase
         $this->assertSame('rot@example.test', Crypto::decrypt($row['daten_enc'], 'widerrufe/W-ROT')['email']);
         $this->assertSame(Crypto::pseudonym('rot@example.test', 'email'), $row['email_hmac']);
         $this->assertNotNull(AtelierAuth::attempt($name, Stack::PASSWORD, \App\Totp::code($secret, \App\Totp::currentStep())));
+        $this->assertNotNull(AtelierAuth::attempt($name, Stack::PASSWORD, $codes[0]), 'Notfall-Code von vor dem Schlüsselwechsel gilt weiter');
 
         // zweiter Lauf: nichts mehr zu tun
         $this->assertStringContainsString('neu verschlüsselt: 0', Stack::php('bin/rotate-key.php', [], ['DATA_ENCRYPTION_KEY' => $keyB, 'DATA_ENCRYPTION_KEY_OLD' => '']));

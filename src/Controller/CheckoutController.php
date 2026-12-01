@@ -352,6 +352,11 @@ final class CheckoutController
                 }
                 if ($session && in_array($session->status, ['expired'], true) && $werkId) {
                     $released = Catalog::release($werkId, $id);
+                    if ($released) {
+                        // Abgebrochener Kauf zählt nicht gegen die Grenze je IP (sonst nach 3 Abbrüchen kein Kauf mehr möglich)
+                        $ids = RateLimit::ids('checkout', RateLimit::clientIp(), $cfg['reserveMinutes'] * 60);
+                        RateLimit::undo($ids ? max($ids) : null);
+                    }
                     Db::run('UPDATE bestellungen SET status = \'abgelaufen\' WHERE stripe_session_id = ? AND status = \'offen\'', [$id]);
                 }
             } catch (\Throwable $e) {
