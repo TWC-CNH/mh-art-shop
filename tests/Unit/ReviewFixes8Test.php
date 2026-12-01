@@ -89,4 +89,15 @@ final class ReviewFixes8Test extends TestCase
         \App\AtelierAuth::reset2fa($name);
         $this->assertSame(0, (int) \App\Db::one("SELECT COUNT(*) AS n FROM atelier_notfallcodes n JOIN atelier_benutzer b ON b.id = n.benutzer_id WHERE b.benutzer = ?", [$name])["n"]);
     }
+
+    /** Einundfünfzigstes Review: Anmeldung von vor Migration 005 – der zuletzt benutzte Code gilt nicht noch einmal. */
+    public function testLetzterSchrittVonVorMigrationBleibtVerbraucht(): void
+    {
+        [$name, $secret] = Stack::createUser();
+        $step = \App\Totp::currentStep();
+        $this->assertNotNull(\App\AtelierAuth::attempt($name, Stack::PASSWORD, \App\Totp::code($secret, $step)));
+        \App\Db::run("UPDATE atelier_benutzer SET totp_genutzt = NULL, totp_letzter_schritt = ? WHERE benutzer = ?", [$step, $name]);
+        $this->assertNull(\App\AtelierAuth::attempt($name, Stack::PASSWORD, \App\Totp::code($secret, $step)), "derselbe Code nicht noch einmal");
+        $this->assertNotNull(\App\AtelierAuth::attempt($name, Stack::PASSWORD, \App\Totp::code($secret, $step + 1)), "nächster Code geht");
+    }
 }

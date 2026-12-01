@@ -111,6 +111,18 @@ final class RateLimit
         return ['ok' => true, 'retryAfter' => 0, 'id' => $mine];
     }
 
+    /** Einen Eintrag ohne Grenze und ohne Sperre speichern (z. B. Prüfwert des Abbruch-Links). Liefert false bei Fehler. */
+    public static function record(string $bucket, string $id): bool
+    {
+        try {
+            Db::run('INSERT INTO rate_limits (bucket, schluessel, zeitpunkt) VALUES (?, ?, UTC_TIMESTAMP(3))', [$bucket, self::key($bucket, $id)]);
+            return true;
+        } catch (\Throwable $e) {
+            Log::warn('Eintrag nicht speicherbar: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     /** Einen einzelnen gezählten Versuch zurücknehmen (z. B. wenn die Aktion doch nicht stattfand). */
     public static function undo(?int $entryId): void
     {

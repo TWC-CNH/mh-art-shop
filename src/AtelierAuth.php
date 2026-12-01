@@ -64,7 +64,9 @@ final class AtelierAuth
         // sonst würde eine leicht vorgehende Handy-Uhr den nächsten korrekten Code eines zweiten Geräts aussperren.)
         $before = $u['totp_genutzt'];
         for ($try = 0; $try < 3; $try++) {
-            $usedSteps = array_map('intval', array_filter(explode(',', (string) $before), 'strlen'));
+            // Anmeldung von vor Migration 005 (totp_genutzt leer): der zuletzt benutzte Schritt gilt ebenfalls als verbraucht
+            $used = $before ?? ($u['totp_letzter_schritt'] !== null ? (string) $u['totp_letzter_schritt'] : '');
+            $usedSteps = array_map('intval', array_filter(explode(',', (string) $used), 'strlen'));
             $step = Totp::verify($secret, $code, null, null, $usedSteps);
             if ($step === null) {
                 return null;

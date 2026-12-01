@@ -225,7 +225,9 @@ final class CheckoutController
             self::reply($back('fehler'), 'fehler', 500);
         }
         // Prüfwert des Abbruch-Links zu dieser Sitzung merken: wer den Link hat, ist der Käufer (Stripe leitet nur ihn dorthin)
-        RateLimit::hit('abbruch', $session->id . '|' . $nonce, PHP_INT_MAX, self::CANCEL_WINDOW);
+        if (!RateLimit::record('abbruch', $session->id . '|' . $nonce)) {
+            Log::warn("Prüfwert des Abbruch-Links für {$session->id} nicht gespeichert: Abbruch nur mit Cookie möglich");
+        }
 
         self::reply($session->url, '', 303, $session->id);
     }

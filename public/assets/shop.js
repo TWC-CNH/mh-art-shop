@@ -370,8 +370,10 @@
         $$('[data-notice]').forEach((n) => (n.hidden = n.dataset.notice !== flag));
         $(`[data-notice="${flag}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       } catch {
-        form.submit();
-        return;
+        // Netzwerkfehler: nicht blind erneut absenden – kam die erste Anfrage doch an, wäre das Werk schon für diesen
+        // Vorgang reserviert und ein zweiter Versuch ohne das (verlorene) Cookie würde „vergeben“ melden
+        $$('[data-notice]').forEach((n) => (n.hidden = n.dataset.notice !== 'fehler'));
+        $('[data-notice="fehler"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
       btn.disabled = false;
       btn.classList.remove('is-loading');
@@ -379,7 +381,8 @@
     });
   });
   window.addEventListener('pageshow', (e) => {
-    if (e.persisted) $$('[data-checkout] button').forEach((b) => { b.disabled = false; b.classList.remove('is-loading'); if (b.dataset.label) b.innerHTML = b.dataset.label; });
+    // nur Knöpfe zurücksetzen, die der Klick gesperrt hat – nicht die, die die Statusabfrage (verkauft/reserviert) gesperrt hat
+    if (e.persisted) $$('[data-checkout] button.is-loading').forEach((b) => { b.disabled = false; b.classList.remove('is-loading'); if (b.dataset.label) b.innerHTML = b.dataset.label; });
   });
 
   // ---------- Lightbox mit Blättern (Pfeiltasten, Wischen) ----------
